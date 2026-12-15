@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>ITS Handball 作戦ボード v2.6</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>ITS Handball 作戦ボード v2.7</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -44,7 +46,7 @@
       flex-shrink: 0;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     }
-    .primary-bar, .secondary-bar {
+    .primary-bar, .secondary-bar, .draw-subbar {
       display: flex;
       align-items: center;
       gap: 5px;
@@ -53,11 +55,14 @@
       white-space: nowrap;
       scrollbar-width: none;
     }
-    .primary-bar::-webkit-scrollbar, .secondary-bar::-webkit-scrollbar {
+    .primary-bar::-webkit-scrollbar,
+    .secondary-bar::-webkit-scrollbar,
+    .draw-subbar::-webkit-scrollbar {
       display: none;
     }
     .primary-bar button, .primary-bar select,
-    .secondary-bar select,
+    .secondary-bar select, .secondary-bar button,
+    .draw-subbar button,
     #tools-panel button, #tools-panel select {
       font-size: 12px;
       border: 1px solid #cbd5e1;
@@ -82,6 +87,11 @@
       color: #1d4ed8;
       box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.08);
     }
+    .primary-bar .tool-btn.erase-active {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #b91c1c;
+    }
     .primary-bar .play-btn {
       background: #16a34a;
       color: #ffffff;
@@ -97,16 +107,69 @@
       border-color: #a5b4fc;
       font-weight: 700;
     }
+
+    /* 描画モード時の線種クイック切替バー */
+    .draw-subbar {
+      background: #eff6ff;
+      border-top: 1px solid #dbeafe;
+      padding: 4px 8px;
+      font-size: 11px;
+      color: #1e3a8a;
+    }
+    .draw-subbar span {
+      font-weight: 700;
+      margin-right: 2px;
+    }
+    .draw-subbar button {
+      min-height: 28px;
+      padding: 4px 10px;
+      font-size: 12px;
+      background: #ffffff;
+    }
+    .draw-subbar button.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
+
     .secondary-bar {
-      padding-top: 0;
-      padding-bottom: 4px;
+      padding-top: 2px;
+      padding-bottom: 5px;
       justify-content: space-between;
       font-size: 11px;
       color: #475569;
+      gap: 8px;
     }
     .secondary-bar select {
       padding: 3px 6px;
       min-height: 26px;
+    }
+    .secondary-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .scene-quick-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f1f5f9;
+      padding: 2px 5px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+    }
+    .scene-quick-nav button {
+      min-height: 24px;
+      padding: 2px 8px;
+      font-size: 11px;
+      background: #ffffff;
+    }
+    #quick-scene-label {
+      font-weight: 700;
+      color: #1e293b;
+      min-width: 36px;
+      text-align: center;
+      font-size: 11px;
     }
 
     /* Tools Drawer */
@@ -192,6 +255,13 @@
     #board.drawing-mode {
       touch-action: none;
     }
+    #board.drawing-mode #players-layer,
+    #board.erase-mode #players-layer {
+      pointer-events: none;
+    }
+    #board.erase-mode .erase-hit {
+      cursor: pointer;
+    }
     .piece-group {
       touch-action: none;
     }
@@ -214,11 +284,11 @@
       border-radius: 12px;
       box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
       padding: 16px;
-      width: 270px;
-      max-width: 90%;
+      width: 290px;
+      max-width: 92%;
     }
     .modal-title {
-      margin: 0 0 12px 0;
+      margin: 0 0 10px 0;
       padding-bottom: 8px;
       border-bottom: 1px solid #e5e7eb;
       font-size: 14px;
@@ -231,11 +301,40 @@
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       padding: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       text-align: center;
       font-size: 18px;
       font-weight: 700;
       color: #1e293b;
+    }
+    .quick-pos-box {
+      margin-bottom: 12px;
+    }
+    .quick-pos-label {
+      font-size: 11px;
+      color: #64748b;
+      margin-bottom: 5px;
+      text-align: center;
+      font-weight: 600;
+    }
+    .quick-pos-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .quick-pos-btn {
+      padding: 7px 4px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      color: #1e293b;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .quick-pos-btn:active {
+      background: #dbeafe;
+      border-color: #2563eb;
     }
     .modal-actions {
       display: flex;
@@ -289,7 +388,13 @@
         min-height: 42px;
         flex-shrink: 0;
       }
+      .draw-subbar button {
+        min-height: 34px;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
       .secondary-bar { font-size: 12px; padding: 3px 8px 6px; }
+      .scene-quick-nav button { min-height: 30px; padding: 3px 10px; font-size: 12px; }
       #tools-panel button, #tools-panel select {
         min-height: 42px;
         font-size: 13px;
@@ -320,29 +425,47 @@
         <option value="full-v">フル縦</option>
         <option value="half">ハーフ</option>
       </select>
-      <button id="mode-move" class="tool-btn active">☝ 駒を移動</button>
+      <button id="mode-move" class="tool-btn active">☝ 移動</button>
       <button id="mode-draw-red" class="tool-btn">✎ 赤線</button>
       <button id="mode-draw-blue" class="tool-btn">✎ 青線</button>
+      <button id="mode-erase" class="tool-btn">✕ 線消し</button>
       <button id="undo-btn" title="戻す">↶</button>
       <button id="redo-btn" title="やり直す">↷</button>
-      <button id="record-scene-btn" title="現在の配置をアニメーションの1コマとして保存">＋ シーン記録 <span id="scene-count">0</span></button>
+      <button id="record-scene-btn" title="現在の配置を最後のコマとして記録">＋ シーン記録 <span id="scene-count">0</span></button>
       <button id="play-anim-btn" class="play-btn">▶ 再生</button>
       <button id="tools-toggle" aria-expanded="false" aria-controls="tools-panel">☰ ツール</button>
     </div>
+
+    <div id="draw-subbar" class="draw-subbar" hidden>
+      <span>線の種類：</span>
+      <button type="button" data-line-style="move" class="active">━ 移動（実線）</button>
+      <button type="button" data-line-style="pass">┅ パス（破線）</button>
+      <button type="button" data-line-style="shot">━━ シュート（太線）</button>
+      <button type="button" id="quick-undo-line-btn" style="margin-left:auto">直前の線を消す</button>
+    </div>
+
     <div class="secondary-bar">
-      <label>駒の表示
-        <select id="piece-style">
-          <option value="person">人形</option>
-          <option value="circle">丸駒</option>
-        </select>
-      </label>
+      <div class="secondary-left">
+        <label>駒
+          <select id="piece-style">
+            <option value="person">人形</option>
+            <option value="circle">丸駒</option>
+          </select>
+        </label>
+        <div id="scene-quick-nav" class="scene-quick-nav" hidden>
+          <button type="button" id="quick-prev-scene" aria-label="前のシーン">◀</button>
+          <span id="quick-scene-label">1/1</span>
+          <button type="button" id="quick-next-scene" aria-label="次のシーン">▶</button>
+        </div>
+      </div>
       <span id="status" role="status" aria-live="polite">自動保存 有効</span>
     </div>
+
     <div id="tools-panel" hidden>
       <section>
         <b>駒・備品</b>
-        <button id="add-a-btn">＋赤選手</button>
-        <button id="add-b-btn">＋青選手</button>
+        <button id="add-a-btn">＋赤選手（攻）</button>
+        <button id="add-b-btn">＋青選手（守）</button>
         <button id="add-df-line-btn">＋DFライン（接続）</button>
         <button id="add-cone-btn">＋コーン</button>
         <button id="add-marker-btn">＋マーカー</button>
@@ -351,10 +474,10 @@
         <b>作戦・描画</b>
         <select id="template-select">
           <option value="">戦術テンプレート</option>
-          <option value="6-0">6-0 DF</option>
-          <option value="5-1">5-1 DF</option>
-          <option value="3-2-1">3-2-1 DF</option>
-          <option value="7attack">7人攻撃（切替）</option>
+          <option value="6-0">6-0 DF（青）</option>
+          <option value="5-1">5-1 DF（青）</option>
+          <option value="3-2-1">3-2-1 DF（青）</option>
+          <option value="7attack">7人攻撃（赤・切替）</option>
         </select>
         <select id="line-style">
           <option value="move">移動（実線）</option>
@@ -434,6 +557,12 @@
           <stop offset="0%" stop-color="#fef08a" />
           <stop offset="50%" stop-color="#eab308" />
           <stop offset="100%" stop-color="#a16207" />
+        </radialGradient>
+
+        <radialGradient id="ballGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="70%" stop-color="#f1f5f9" />
+          <stop offset="100%" stop-color="#cbd5e1" />
         </radialGradient>
 
         <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -519,6 +648,19 @@
     <div class="modal-card">
       <h3 id="modal-title" class="modal-title">駒の編集</h3>
       <input type="text" id="name-input" class="modal-input" autocomplete="off" maxlength="8" placeholder="背番号・ポジション">
+      <div id="quick-pos-box" class="quick-pos-box">
+        <div class="quick-pos-label">ワンタップで変更</div>
+        <div class="quick-pos-grid">
+          <button type="button" class="quick-pos-btn" data-pos="GK">GK</button>
+          <button type="button" class="quick-pos-btn" data-pos="LW">LW</button>
+          <button type="button" class="quick-pos-btn" data-pos="LB">LB</button>
+          <button type="button" class="quick-pos-btn" data-pos="CB">CB</button>
+          <button type="button" class="quick-pos-btn" data-pos="RB">RB</button>
+          <button type="button" class="quick-pos-btn" data-pos="RW">RW</button>
+          <button type="button" class="quick-pos-btn" data-pos="PV">PV</button>
+          <button type="button" class="quick-pos-btn" data-pos="7th">7th</button>
+        </div>
+      </div>
       <div class="modal-actions">
         <button id="modal-cancel" class="btn-cancel" type="button">キャンセル</button>
         <button id="modal-save" class="btn-save" type="button">保存</button>
@@ -546,6 +688,7 @@
     'half':   { str: '-15 -25 430 440', w: 430, h: 440 }
   };
 
+  // 全コート共通で「A(赤)＝攻撃」「B(青)＝守備」に統一
   const base = {
     'full-h': [
       { team: 'A', label: 'GK', x: 20,  y: 200 },
@@ -582,21 +725,21 @@
       { team: 'ball', label: '●', x: 200, y: 400 }
     ],
     'half': [
-      { team: 'A', label: 'GK', x: 200, y: 20  },
-      { team: 'A', label: 'LW', x: 70,  y: 110 },
-      { team: 'A', label: 'LB', x: 130, y: 130 },
-      { team: 'A', label: 'CB', x: 200, y: 140 },
-      { team: 'A', label: 'RB', x: 270, y: 130 },
-      { team: 'A', label: 'RW', x: 330, y: 110 },
-      { team: 'A', label: 'PV', x: 200, y: 110 },
-      { team: 'B', label: 'GK', x: 200, y: 380 },
-      { team: 'B', label: 'LW', x: 40,  y: 300 },
-      { team: 'B', label: 'LB', x: 120, y: 250 },
-      { team: 'B', label: 'CB', x: 200, y: 270 },
-      { team: 'B', label: 'RB', x: 280, y: 250 },
-      { team: 'B', label: 'RW', x: 360, y: 300 },
-      { team: 'B', label: 'PV', x: 200, y: 160 },
-      { team: 'ball', label: '●', x: 200, y: 240 }
+      { team: 'A', label: 'GK', x: 200, y: 380 },
+      { team: 'A', label: 'LW', x: 40,  y: 235 },
+      { team: 'A', label: 'LB', x: 115, y: 260 },
+      { team: 'A', label: 'CB', x: 200, y: 280 },
+      { team: 'A', label: 'RB', x: 285, y: 260 },
+      { team: 'A', label: 'RW', x: 360, y: 235 },
+      { team: 'A', label: 'PV', x: 200, y: 162 },
+      { team: 'B', label: 'GK', x: 200, y: 22  },
+      { team: 'B', label: 'LW', x: 75,  y: 85  },
+      { team: 'B', label: 'LB', x: 125, y: 128 },
+      { team: 'B', label: 'CB', x: 175, y: 142 },
+      { team: 'B', label: 'RB', x: 225, y: 142 },
+      { team: 'B', label: 'RW', x: 275, y: 128 },
+      { team: 'B', label: 'PV', x: 325, y: 85  },
+      { team: 'ball', label: '●', x: 200, y: 245 }
     ]
   };
 
@@ -607,6 +750,7 @@
 
   let state = { view: 'full-h', players: defaults('full-h'), paths: [], scenes: [], nextId: 100 };
   let mode = 'move';
+  let lineStyle = 'move';
   let dfAutoEdit = false;
   let history = [];
   let future = [];
@@ -735,19 +879,35 @@
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
       'marker-end': `url(#arrow-${p.color})`,
-      opacity: '.88'
+      opacity: '.9'
     };
   }
 
   function renderPaths() {
     draw.replaceChildren();
-    for (const p of state.paths) {
-      el('path', pathAttrs(p), draw);
-    }
+    const isErase = mode === 'erase';
+    state.paths.forEach((p, idx) => {
+      el('path', { ...pathAttrs(p), 'pointer-events': 'none' }, draw);
+      if (isErase) {
+        // タップで1本だけ消しやすい太めの透明ヒットエリア
+        el('path', {
+          d: p.d,
+          fill: 'none',
+          stroke: 'transparent',
+          'stroke-width': 26,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+          class: 'erase-hit',
+          'data-path-index': String(idx),
+          'pointer-events': 'stroke'
+        }, draw);
+      }
+    });
   }
 
   function renderDfLines() {
     df.replaceChildren();
+    const isErase = mode === 'erase';
     const groups = {};
     for (const p of state.players) {
       if (p.team === 'df-node') (groups[p.groupId] ??= []).push(p);
@@ -759,10 +919,12 @@
           x1: nodes[0].x, y1: nodes[0].y,
           x2: nodes[1].x, y2: nodes[1].y,
           stroke: '#3b82f6',
-          'stroke-opacity': '.42',
+          'stroke-opacity': isErase ? '.65' : '.42',
           'stroke-width': 14,
           'stroke-linecap': 'round',
-          'pointer-events': 'none'
+          class: isErase ? 'erase-hit' : '',
+          'data-df-group': gid,
+          'pointer-events': isErase ? 'stroke' : 'none'
         }, df);
       }
     }
@@ -771,9 +933,12 @@
   function renderPlayers() {
     layer.replaceChildren();
     const pieceStyle = $('piece-style').value;
+    // 描画順：DFノード → コーン・マーカー → 選手 → ボール（常に最前面）
     const ordered = [
       ...state.players.filter(p => p.team === 'df-node'),
-      ...state.players.filter(p => p.team !== 'df-node')
+      ...state.players.filter(p => p.team === 'cone' || p.team === 'marker'),
+      ...state.players.filter(p => p.team === 'A' || p.team === 'B'),
+      ...state.players.filter(p => p.team === 'ball')
     ];
 
     for (const p of ordered) {
@@ -797,11 +962,19 @@
       } else if (p.team === 'marker') {
         el('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all' }, g);
         el('circle', { r: 12, fill: 'url(#markerGrad)', stroke: 'white', 'stroke-width': 1.8 }, g);
+      } else if (p.team === 'ball') {
+        // オレンジコート・青エリア・選手の上でも目立つ白＋黒枠のハンドボール
+        el('circle', { r: 24, fill: 'transparent', 'pointer-events': 'all' }, g);
+        el('circle', { r: 11.5, fill: 'url(#ballGrad)', stroke: '#0f172a', 'stroke-width': 2.2 }, g);
+        el('path', {
+          d: 'M -7 -5 Q 0 -1 7 -5 M -8 4 Q 0 1 8 4 M 0 -11 L 0 11',
+          fill: 'none', stroke: '#334155', 'stroke-width': 1.1, 'stroke-linecap': 'round', opacity: '.75', 'pointer-events': 'none'
+        }, g);
+        el('circle', { r: 3.2, fill: '#0f172a', 'pointer-events': 'none' }, g);
       } else {
         el('circle', { r: 25, fill: 'transparent', 'pointer-events': 'all' }, g);
-        const isBall = p.team === 'ball';
-        const isPerson = !isBall && pieceStyle === 'person';
-        const fill = isBall ? '#facc15' : p.team === 'A' ? '#ef4444' : '#3b82f6';
+        const isPerson = pieceStyle === 'person';
+        const fill = p.team === 'A' ? '#ef4444' : '#3b82f6';
 
         if (isPerson) {
           el('circle', { cx: 0, cy: -13, r: 7, fill, stroke: 'white', 'stroke-width': 1.6 }, g);
@@ -811,14 +984,14 @@
           }, g);
           el('rect', { x: -14, y: -27, width: 28, height: 11, rx: 3, fill: '#111827', opacity: '.85' }, g);
         } else {
-          el('circle', { r: isBall ? 11 : 16, fill, stroke: 'white', 'stroke-width': 2 }, g);
+          el('circle', { r: 16, fill, stroke: 'white', 'stroke-width': 2 }, g);
         }
 
         const t = el('text', {
           x: 0,
           y: isPerson ? -18.5 : 4,
           'text-anchor': 'middle',
-          fill: isPerson ? 'white' : isBall ? '#111827' : 'white',
+          fill: 'white',
           'font-size': p.label.length > 3 ? 8 : isPerson ? 8.5 : 12,
           'font-weight': 'bold',
           'pointer-events': 'none'
@@ -837,7 +1010,9 @@
     $('scene-count').textContent = state.scenes.length;
     $('undo-btn').disabled = !history.length || playing;
     $('redo-btn').disabled = !future.length || playing;
-    $('undo-line-btn').disabled = !state.paths.length || playing;
+    const noPaths = !state.paths.length || playing;
+    $('undo-line-btn').disabled = noPaths;
+    $('quick-undo-line-btn').disabled = noPaths;
   }
 
   // ドラッグ中・アニメーション中の軽量更新
@@ -886,18 +1061,44 @@
     };
   }
 
+  function setLineStyle(style) {
+    lineStyle = style;
+    $('line-style').value = style;
+    document.querySelectorAll('#draw-subbar button[data-line-style]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lineStyle === style);
+    });
+  }
+
   function setMode(m) {
     if (dfAutoEdit && m !== 'move') {
       dfAutoEdit = false;
       status('DFラインの接続を中断しました');
     }
     mode = m;
-    ['move', 'draw-red', 'draw-blue'].forEach(x => $('mode-' + x).classList.toggle('active', x === m));
-    svg.style.cursor = m === 'move' ? 'default' : 'crosshair';
-    svg.classList.toggle('drawing-mode', m !== 'move');
-    status(m === 'move'
-      ? (dfAutoEdit ? 'DFライン接続中：青い端点を選手に重ねてください' : '駒の移動モード（タップで編集・削除）')
-      : '描画モード：コート上をなぞって線を描けます');
+    const isDraw = m === 'draw-red' || m === 'draw-blue';
+    const isErase = m === 'erase';
+
+    ['move', 'draw-red', 'draw-blue', 'erase'].forEach(x => {
+      const btn = $('mode-' + x);
+      btn.classList.toggle('active', x === m && x !== 'erase');
+      if (x === 'erase') btn.classList.toggle('erase-active', isErase);
+    });
+
+    $('draw-subbar').hidden = !isDraw;
+    svg.style.cursor = m === 'move' ? 'default' : isErase ? 'pointer' : 'crosshair';
+    svg.classList.toggle('drawing-mode', isDraw);
+    svg.classList.toggle('erase-mode', isErase);
+
+    renderPaths();
+    renderDfLines();
+
+    if (m === 'move') {
+      status(dfAutoEdit ? 'DFライン接続中：青い端点を選手に重ねてください' : '移動モード（駒をタップで編集・削除）');
+    } else if (isErase) {
+      status('線消しモード：消したい線やDFラインをタップしてください');
+    } else {
+      status('描画モード：選手の上からもそのまま線を引けます');
+    }
   }
 
   function findSnapTarget(node) {
@@ -911,24 +1112,60 @@
 
   svg.addEventListener('pointerdown', e => {
     if (playing || e.button !== 0) return;
-    const target = e.target.closest?.('.piece-group');
-    const p = target && state.players.find(x => x.id === target.dataset.id);
 
-    if (mode === 'move') {
-      if (!p || (p.team === 'df-node' && (!dfAutoEdit || !!p.bindTo))) return;
-    } else {
-      if (target) return;
+    // 消しゴムモード：タップした線またはDFラインを1本削除
+    if (mode === 'erase') {
+      const hit = e.target.closest?.('.erase-hit');
+      if (!hit) return;
+      if (hit.dataset.pathIndex != null) {
+        const idx = Number(hit.dataset.pathIndex);
+        if (Number.isInteger(idx) && idx >= 0 && idx < state.paths.length) {
+          checkpoint();
+          state.paths.splice(idx, 1);
+          commit();
+          status('選択した線を消しました');
+        }
+      } else if (hit.dataset.dfGroup) {
+        const gid = hit.dataset.dfGroup;
+        checkpoint();
+        state.players = state.players.filter(p => !(p.team === 'df-node' && p.groupId === gid));
+        commit();
+        status('選択したDFラインを消しました');
+      }
+      e.preventDefault();
+      return;
     }
 
+    if (mode === 'move') {
+      const target = e.target.closest?.('.piece-group');
+      const p = target && state.players.find(x => x.id === target.dataset.id);
+      if (!p || (p.team === 'df-node' && (!dfAutoEdit || !!p.bindTo))) return;
+
+      checkpoint();
+      const at = pos(e);
+      active = {
+        id: e.pointerId,
+        start: at,
+        moved: false,
+        player: p,
+        offset: { x: at.x - p.x, y: at.y - p.y },
+        points: null
+      };
+      svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
+
+    // 描画モード：選手の上からでもそのまま描き始められる
     checkpoint();
     const at = pos(e);
     active = {
       id: e.pointerId,
       start: at,
       moved: false,
-      player: mode === 'move' ? p : null,
-      offset: p ? { x: at.x - p.x, y: at.y - p.y } : null,
-      points: mode === 'move' ? null : [at]
+      player: null,
+      offset: null,
+      points: [at]
     };
     svg.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -968,11 +1205,10 @@
       if (Math.hypot(at.x - last.x, at.y - last.y) >= 4) {
         active.points.push(at);
         const color = mode === 'draw-red' ? 'red' : 'blue';
-        const style = $('line-style').value;
         const d = active.points.map((q, i) => `${i ? 'L' : 'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' ');
         const prev = draw.querySelector('[data-preview]');
         if (prev) prev.remove();
-        el('path', { 'data-preview': '1', ...pathAttrs({ d, color, style }) }, draw);
+        el('path', { 'data-preview': '1', ...pathAttrs({ d, color, style: lineStyle }) }, draw);
       }
     }
     e.preventDefault();
@@ -1017,7 +1253,7 @@
       state.paths.push({
         d: a.points.map((q, i) => `${i ? 'L' : 'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' '),
         color: mode === 'draw-red' ? 'red' : 'blue',
-        style: $('line-style').value
+        style: lineStyle
       });
     } else {
       history.pop();
@@ -1057,7 +1293,7 @@
     commit();
   }
 
-  // Modal（名前変更・DFライン解除・個別削除）
+  // Modal（名前変更・ワンタップポジション・DFライン解除・個別削除）
   function openModal(id) {
     editingId = id;
     const p = state.players.find(x => x.id === id);
@@ -1067,6 +1303,7 @@
 
     $('modal-title').textContent = isPlayer ? '選手の編集' : (p.team === 'cone' ? 'コーンの削除' : 'マーカーの削除');
     $('name-input').hidden = !isPlayer;
+    $('quick-pos-box').hidden = !isPlayer;
     $('modal-save').hidden = !isPlayer;
     if (isPlayer) $('name-input').value = p.label.trim();
 
@@ -1074,7 +1311,7 @@
     $('modal-delete').textContent = isPlayer ? 'この選手を削除' : 'この備品を削除';
 
     $('name-modal').classList.remove('hidden');
-    if (isPlayer) {
+    if (isPlayer && window.innerWidth > 640) {
       $('name-input').focus();
       $('name-input').select();
     }
@@ -1085,11 +1322,12 @@
     editingId = null;
   }
 
-  function saveName() {
+  function saveName(overrideValue) {
     if (editingId) {
       checkpoint();
       const p = state.players.find(x => x.id === editingId);
-      if (p) p.label = $('name-input').value.trim().slice(0, 8) || ' ';
+      const val = typeof overrideValue === 'string' ? overrideValue : $('name-input').value;
+      if (p) p.label = val.trim().slice(0, 8) || ' ';
       commit();
     }
     closeModal();
@@ -1122,7 +1360,7 @@
     closeModal();
   }
 
-  // アニメーション再生
+  // アニメーション再生（移動中は元の矢印を表示→到着後に次の矢印を表示して一拍置く）
   function setPlayButton(isPlaying) {
     const btn = $('play-anim-btn');
     btn.textContent = isPlaying ? '■ 停止' : '▶ 再生';
@@ -1168,7 +1406,7 @@
         state.paths = clone(target.paths);
         sceneIndex = 0;
         render();
-        await sleep(300 / speed);
+        await sleep(450 / speed);
         continue;
       }
 
@@ -1177,12 +1415,11 @@
       const duration = 1200 / speed;
       const t0 = performance.now();
 
+      // 移動中は直前コマ(i-1)の矢印を残したまま駒を動かす
       state.players = target.players.map(p => {
         const a = startMap.get(p.id);
         return a ? { ...p, x: a.x, y: a.y } : clone(p);
       });
-      state.paths = clone(target.paths);
-      renderPaths();
       renderDfLines();
       renderPlayers();
 
@@ -1201,9 +1438,16 @@
         if (t >= 1) break;
         await new Promise(requestAnimationFrame);
       }
+
       if (token === playToken) {
+        // 到着後にこのコマの矢印を表示して一拍置く
+        state.paths = clone(target.paths);
+        renderPaths();
         sceneIndex = i;
         renderSceneList();
+        if (i < scenes.length - 1) {
+          await sleep(450 / speed);
+        }
       }
     }
 
@@ -1228,11 +1472,18 @@
       b.addEventListener('click', () => loadScene(i));
       list.appendChild(b);
     });
-    $('scene-selection').textContent =
-      sceneIndex >= 0 && sceneIndex < state.scenes.length
-        ? `選択中：${sceneIndex + 1} / ${state.scenes.length}`
-        : 'シーン未選択';
-    const disabled = sceneIndex < 0 || sceneIndex >= state.scenes.length || playing;
+
+    const total = state.scenes.length;
+    const validIdx = sceneIndex >= 0 && sceneIndex < total;
+    $('scene-selection').textContent = validIdx ? `選択中：${sceneIndex + 1} / ${total}` : 'シーン未選択';
+
+    // メイン画面の手動コマ送りナビ
+    $('scene-quick-nav').hidden = total === 0;
+    $('quick-scene-label').textContent = validIdx ? `${sceneIndex + 1}/${total}` : `-/${total}`;
+    $('quick-prev-scene').disabled = playing || total === 0;
+    $('quick-next-scene').disabled = playing || total === 0;
+
+    const disabled = !validIdx || playing;
     for (const id of [
       'overwrite-scene-btn', 'insert-scene-btn', 'delete-scene-btn',
       'branch-scene-btn', 'duplicate-scene-btn', 'move-scene-left-btn', 'move-scene-right-btn'
@@ -1249,7 +1500,7 @@
     state.paths = clone(state.scenes[i].paths);
     dfAutoEdit = false;
     commit();
-    status(`シーン ${i + 1} を表示中`);
+    status(`シーン ${i + 1} / ${state.scenes.length} を表示中`);
   }
 
   function selectScene(delta) {
@@ -1346,6 +1597,7 @@
     const copy = svg.cloneNode(true);
     copy.removeAttribute('style');
     copy.removeAttribute('class');
+    copy.querySelectorAll('.erase-hit[data-path-index]').forEach(n => n.remove());
     copy.setAttribute('xmlns', NS);
     copy.setAttribute('width', vb.w * scale);
     copy.setAttribute('height', vb.h * scale);
@@ -1373,7 +1625,7 @@
     img.src = url;
   }
 
-  // 戦術テンプレート（コート向き・攻守に合わせて正確に配置）
+  // 戦術テンプレート（全コート共通：A(赤)＝攻撃、B(青)＝守備）
   function template(kind) {
     if (!kind || playing) return;
     checkpoint();
@@ -1385,8 +1637,7 @@
     };
 
     if (kind === '7attack') {
-      const atkTeam = v === 'half' ? 'B' : 'A';
-      const seventh = state.players.find(p => p.team === atkTeam && p.label === '7th');
+      const seventh = state.players.find(p => p.team === 'A' && p.label === '7th');
       if (seventh) {
         seventh.label = 'GK';
         if (v === 'full-h') { seventh.x = 20; seventh.y = 200; }
@@ -1394,7 +1645,7 @@
         else { seventh.x = 200; seventh.y = 380; }
         status('7人攻撃を解除してGKに戻しました');
       } else {
-        const gk = state.players.find(p => p.team === atkTeam && p.label === 'GK');
+        const gk = state.players.find(p => p.team === 'A' && p.label === 'GK');
         if (gk) {
           gk.label = '7th';
           if (v === 'full-h') { gk.x = 560; gk.y = 200; }
@@ -1404,8 +1655,7 @@
         }
       }
     } else if (dfFormations[kind]) {
-      const defTeam = v === 'half' ? 'A' : 'B';
-      const defenders = state.players.filter(p => p.team === defTeam && p.label !== 'GK');
+      const defenders = state.players.filter(p => p.team === 'B' && p.label !== 'GK');
       const coords = dfFormations[kind];
 
       defenders.forEach((p, i) => {
@@ -1424,11 +1674,19 @@
           }
         }
       });
-      status(`${kind} DF を配置しました`);
+      status(`${kind} DF（青）を配置しました`);
     }
 
     commit();
     $('template-select').value = '';
+  }
+
+  function undoLastLine() {
+    if (playing || !state.paths.length) return;
+    checkpoint();
+    state.paths.pop();
+    commit();
+    status('直前の線を1本消しました');
   }
 
   function bind(id, fn) {
@@ -1453,6 +1711,12 @@
   bind('mode-move', () => setMode('move'));
   bind('mode-draw-red', () => setMode('draw-red'));
   bind('mode-draw-blue', () => setMode('draw-blue'));
+  bind('mode-erase', () => setMode('erase'));
+
+  document.querySelectorAll('#draw-subbar button[data-line-style]').forEach(btn => {
+    btn.addEventListener('click', () => setLineStyle(btn.dataset.lineStyle));
+  });
+  $('line-style').addEventListener('change', e => setLineStyle(e.target.value));
 
   for (const [id, t] of [
     ['add-a-btn', 'A'],
@@ -1464,13 +1728,8 @@
     bind(id, () => add(t));
   }
 
-  bind('undo-line-btn', () => {
-    if (playing || !state.paths.length) return;
-    checkpoint();
-    state.paths.pop();
-    commit();
-    status('直前の線を1本消しました');
-  });
+  bind('undo-line-btn', undoLastLine);
+  bind('quick-undo-line-btn', undoLastLine);
 
   bind('clear-lines-btn', () => {
     if (playing) return;
@@ -1514,14 +1773,14 @@
 
   $('template-select').addEventListener('change', e => template(e.target.value));
 
+  // メインの記録ボタンは常に末尾に追加（途中挿入はツール内の「この次に追加」を使用）
   bind('record-scene-btn', () => {
     if (playing) return;
     checkpoint();
-    const at = sceneIndex >= 0 ? sceneIndex + 1 : state.scenes.length;
-    state.scenes.splice(at, 0, { players: clone(state.players), paths: clone(state.paths) });
-    sceneIndex = at;
+    state.scenes.push({ players: clone(state.players), paths: clone(state.paths) });
+    sceneIndex = state.scenes.length - 1;
     commit();
-    status(`シーン ${state.scenes.length} 記録済み`);
+    status(`シーン ${state.scenes.length} を末尾に記録しました`);
   });
 
   bind('clear-anim-btn', () => {
@@ -1545,11 +1804,16 @@
   bind('stop-btn', stop);
   bind('prev-scene', () => selectScene(-1));
   bind('next-scene', () => selectScene(1));
+  bind('quick-prev-scene', () => selectScene(-1));
+  bind('quick-next-scene', () => selectScene(1));
 
   bind('modal-cancel', closeModal);
-  bind('modal-save', saveName);
+  bind('modal-save', () => saveName());
   bind('modal-unbind', unbindDfFromEditing);
   bind('modal-delete', deleteEditingPiece);
+  document.querySelectorAll('.quick-pos-btn').forEach(btn => {
+    btn.addEventListener('click', () => saveName(btn.dataset.pos));
+  });
   $('name-modal').addEventListener('click', e => { if (e.target === $('name-modal')) closeModal(); });
   $('name-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') saveName();
@@ -1584,9 +1848,18 @@
   });
 
   bind('png-btn', exportPNG);
+
   bind('fullscreen-btn', () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
-    else document.exitFullscreen?.();
+    const docEl = document.documentElement;
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!req) {
+      alert('iPhoneなどのブラウザでは全画面ボタンが非対応です。\nブラウザの共有メニューから「ホーム画面に追加」をして開くと全画面で使えます。');
+      return;
+    }
+    if (!fsEl) req.call(docEl)?.catch?.(() => status('全画面表示に切り替えられませんでした'));
+    else exit?.call(document);
   });
 
   window.addEventListener('resize', updateView);
@@ -1620,6 +1893,7 @@
     status('保存データの読込に失敗');
   }
 
+  setLineStyle('move');
   setMode('move');
   render();
 
