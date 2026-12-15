@@ -922,4 +922,715 @@
 
     checkpoint();
     const at = pos(e);
-    active
+    active = {
+      id: e.pointerId,
+      start: at,
+      moved: false,
+      player: mode === 'move' ? p : null,
+      offset: p ? { x: at.x - p.x, y: at.y - p.y } : null,
+      points: mode === 'move' ? null : [at]
+    };
+    svg.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  svg.addEventListener('pointermove', e => {
+    if (!active || active.id !== e.pointerId) return;
+    const at = pos(e);
+    if (Math.hypot(at.x - active.start.x, at.y - active.start.y) > 4) active.moved = true;
+
+    if (active.player) {
+      const p = active.player;
+      const q = bounds({ x: at.x - active.offset.x, y: at.y - active.offset.y });
+      p.x = q.x;
+      p.y = q.y;
+
+      if (p.team === 'df-node') {
+        const near = findSnapTarget(p);
+        if (near && near.d < 48) {
+          p.x = near.p.x;
+          p.y = near.p.y;
+          p.bindTo = near.p.id;
+        } else {
+          p.bindTo = null;
+        }
+      } else {
+        for (const n of state.players) {
+          if (n.team === 'df-node' && n.bindTo === p.id) {
+            n.x = p.x;
+            n.y = p.y;
+          }
+        }
+      }
+      updatePositionsFast();
+    } else {
+      const last = active.points[active.points.length - 1];
+      if (Math.hypot(at.x - last.x, at.y - last.y) >= 4) {
+        active.points.push(at);
+        const color = mode === 'draw-red' ? 'red' : 'blue';
+        const style = $('line-style').value;
+        const d = active.points.map((q, i) => `${i ? 'L' : 'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' ');
+        const prev = draw.querySelector('[data-preview]');
+        if (prev) prev.remove();
+        el('path', { 'data-preview': '1', ...pathAttrs({ d, color, style }) }, draw);
+      }
+    }
+    e.preventDefault();
+  });
+
+  function endPointer(e, cancel = false) {
+    if (!active || active.id !== e.pointerId) return;
+    const a = active;
+    active = null;
+    try { svg.releasePointerCapture(e.pointerId); } catch {}
+
+    if (cancel) {
+      const prev = history.pop();
+      if (prev) apply(prev);
+      return;
+    }
+
+    if (a.player) {
+      if (!a.moved) {
+        history.pop();
+        if (a.player.team === 'A' || a.player.team === 'B' || a.player.team === 'cone' || a.player.team === 'marker') {
+          openModal(a.player.id);
+        } else {
+          render();
+        }
+        return;
+      }
+      if (a.player.team === 'df-node') {
+        const near = findSnapTarget(a.player);
+        if (near && near.d < 48) {
+          a.player.bindTo = near.p.id;
+          a.player.x = near.p.x;
+          a.player.y = near.p.y;
+        }
+        const pair = state.players.filter(n => n.team === 'df-node' && n.groupId === a.player.groupId);
+        if (pair.length === 2 && pair.every(n => !!n.bindTo)) {
+          dfAutoEdit = false;
+          status('DFライン接続完了（選手の移動に自動で追従します）');
+        }
+      }
+    } else if (a.points.length > 1) {
+      state.paths.push({
+        d: a.points.map((q, i) => `${i ? 'L' : 'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' '),
+        color: mode === 'draw-red' ? 'red' : 'blue',
+        style: $('line-style').value
+      });
+    } else {
+      history.pop();
+      render();
+      return;
+    }
+    commit();
+  }
+
+  svg.addEventListener('pointerup', e => endPointer(e));
+  svg.addEventListener('pointercancel', e => endPointer(e, true));
+
+  function add(team) {
+    if (playing) return;
+    checkpoint();
+    const [x, y] = state.view === 'full-h' ? [400, 200] : state.view === 'full-v' ? [200, 400] : [200, 200];
+    const id = state.nextId++;
+    if (team === 'df-node') {
+      dfAutoEdit = true;
+      setMode('move');
+      $('tools-panel').hidden = true;
+      $('tools-toggle').setAttribute('aria-expanded', 'false');
+      const groupId = 'df_' + id;
+      state.players.push(
+        { id: groupId + '_1', team, groupId, label: '', x: x - 50, y },
+        { id: groupId + '_2', team, groupId, label: '', x: x + 50, y }
+      );
+    } else {
+      state.players.push({
+        id: 'new_' + id,
+        team,
+        label: team === 'A' || team === 'B' ? '+' : '',
+        x,
+        y
+      });
+    }
+    commit();
+  }
+
+  // Modal（名前変更・DFライン解除・個別削除）
+  function openModal(id) {
+    editingId = id;
+    const p = state.players.find(x => x.id === id);
+    if (!p) return;
+    const isPlayer = p.team === 'A' || p.team === 'B';
+    const hasDf = isPlayer && state.players.some(n => n.team === 'df-node' && n.bindTo === p.id);
+
+    $('modal-title').textContent = isPlayer ? '選手の編集' : (p.team === 'cone' ? 'コーンの削除' : 'マーカーの削除');
+    $('name-input').hidden = !isPlayer;
+    $('modal-save').hidden = !isPlayer;
+    if (isPlayer) $('name-input').value = p.label.trim();
+
+    $('modal-unbind').hidden = !hasDf;
+    $('modal-delete').textContent = isPlayer ? 'この選手を削除' : 'この備品を削除';
+
+    $('name-modal').classList.remove('hidden');
+    if (isPlayer) {
+      $('name-input').focus();
+      $('name-input').select();
+    }
+  }
+
+  function closeModal() {
+    $('name-modal').classList.add('hidden');
+    editingId = null;
+  }
+
+  function saveName() {
+    if (editingId) {
+      checkpoint();
+      const p = state.players.find(x => x.id === editingId);
+      if (p) p.label = $('name-input').value.trim().slice(0, 8) || ' ';
+      commit();
+    }
+    closeModal();
+  }
+
+  function unbindDfFromEditing() {
+    if (!editingId) return;
+    const targetGroups = new Set(
+      state.players.filter(n => n.team === 'df-node' && n.bindTo === editingId).map(n => n.groupId)
+    );
+    if (!targetGroups.size) return;
+    checkpoint();
+    state.players = state.players.filter(n => !(n.team === 'df-node' && targetGroups.has(n.groupId)));
+    commit();
+    status('接続していたDFラインを解除しました');
+    closeModal();
+  }
+
+  function deleteEditingPiece() {
+    if (!editingId) return;
+    const p = state.players.find(x => x.id === editingId);
+    if (!p) return closeModal();
+    checkpoint();
+    const linkedGroups = new Set(
+      state.players.filter(n => n.team === 'df-node' && n.bindTo === p.id).map(n => n.groupId)
+    );
+    state.players = state.players.filter(x => x.id !== p.id && !(x.team === 'df-node' && linkedGroups.has(x.groupId)));
+    commit();
+    status('駒を削除しました');
+    closeModal();
+  }
+
+  // アニメーション再生
+  function setPlayButton(isPlaying) {
+    const btn = $('play-anim-btn');
+    btn.textContent = isPlaying ? '■ 停止' : '▶ 再生';
+    btn.classList.toggle('playing', isPlaying);
+  }
+
+  function stop() {
+    if (!playing) return;
+    playToken++;
+    playing = false;
+    setPlayButton(false);
+    render();
+    status('再生を停止しました');
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  async function play() {
+    if (playing) {
+      stop();
+      return;
+    }
+    if (state.scenes.length < 2) {
+      alert('アニメーション再生には2シーン以上記録してください');
+      return;
+    }
+
+    checkpoint();
+    playing = true;
+    setPlayButton(true);
+    status('アニメーション再生中…');
+    $('undo-btn').disabled = true;
+    $('redo-btn').disabled = true;
+
+    const token = ++playToken;
+    const scenes = clone(state.scenes);
+    const speed = Number($('speed-select').value) || 1;
+
+    for (let i = 0; i < scenes.length && token === playToken; i++) {
+      const target = scenes[i];
+      if (i === 0) {
+        state.players = clone(target.players);
+        state.paths = clone(target.paths);
+        sceneIndex = 0;
+        render();
+        await sleep(300 / speed);
+        continue;
+      }
+
+      const start = clone(state.players);
+      const startMap = new Map(start.map(p => [p.id, p]));
+      const duration = 1200 / speed;
+      const t0 = performance.now();
+
+      state.players = target.players.map(p => {
+        const a = startMap.get(p.id);
+        return a ? { ...p, x: a.x, y: a.y } : clone(p);
+      });
+      state.paths = clone(target.paths);
+      renderPaths();
+      renderDfLines();
+      renderPlayers();
+
+      while (token === playToken) {
+        const t = Math.min(1, (performance.now() - t0) / duration);
+        const ease = t * t * (3 - 2 * t);
+        for (let idx = 0; idx < state.players.length; idx++) {
+          const tp = target.players[idx];
+          const a = startMap.get(tp.id);
+          if (a) {
+            state.players[idx].x = a.x + (tp.x - a.x) * ease;
+            state.players[idx].y = a.y + (tp.y - a.y) * ease;
+          }
+        }
+        updatePositionsFast();
+        if (t >= 1) break;
+        await new Promise(requestAnimationFrame);
+      }
+      if (token === playToken) {
+        sceneIndex = i;
+        renderSceneList();
+      }
+    }
+
+    if (token === playToken) {
+      playing = false;
+      setPlayButton(false);
+      render();
+      status('再生終了（↶ 戻す で再生前の配置に戻れます）');
+    }
+  }
+
+  // シーン管理
+  function renderSceneList() {
+    const list = $('scene-list');
+    list.replaceChildren();
+    state.scenes.forEach((scene, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'scene-chip' + (sceneIndex === i ? ' selected' : '');
+      b.textContent = `${i + 1} コマ目`;
+      b.setAttribute('aria-pressed', String(sceneIndex === i));
+      b.addEventListener('click', () => loadScene(i));
+      list.appendChild(b);
+    });
+    $('scene-selection').textContent =
+      sceneIndex >= 0 && sceneIndex < state.scenes.length
+        ? `選択中：${sceneIndex + 1} / ${state.scenes.length}`
+        : 'シーン未選択';
+    const disabled = sceneIndex < 0 || sceneIndex >= state.scenes.length || playing;
+    for (const id of [
+      'overwrite-scene-btn', 'insert-scene-btn', 'delete-scene-btn',
+      'branch-scene-btn', 'duplicate-scene-btn', 'move-scene-left-btn', 'move-scene-right-btn'
+    ]) {
+      $(id).disabled = disabled;
+    }
+  }
+
+  function loadScene(i) {
+    if (playing || i < 0 || i >= state.scenes.length) return;
+    checkpoint();
+    sceneIndex = i;
+    state.players = clone(state.scenes[i].players);
+    state.paths = clone(state.scenes[i].paths);
+    dfAutoEdit = false;
+    commit();
+    status(`シーン ${i + 1} を表示中`);
+  }
+
+  function selectScene(delta) {
+    if (playing || !state.scenes.length) return;
+    const next = sceneIndex < 0
+      ? (delta > 0 ? 0 : state.scenes.length - 1)
+      : (sceneIndex + delta + state.scenes.length) % state.scenes.length;
+    loadScene(next);
+  }
+
+  function deleteScene() {
+    if (playing || sceneIndex < 0) return;
+    const i = sceneIndex;
+    if (!confirm(`シーン ${i + 1} だけを削除しますか？ 残りのシーンは保持されます。`)) return;
+    checkpoint();
+    state.scenes.splice(i, 1);
+    sceneIndex = state.scenes.length ? Math.min(i, state.scenes.length - 1) : -1;
+    commit();
+    status(`シーン ${i + 1} を削除しました`);
+  }
+
+  function overwriteScene() {
+    if (playing || sceneIndex < 0) return;
+    checkpoint();
+    state.scenes[sceneIndex] = { players: clone(state.players), paths: clone(state.paths) };
+    commit();
+    status(`シーン ${sceneIndex + 1} を上書きしました`);
+  }
+
+  function insertScene() {
+    if (playing || sceneIndex < 0) return;
+    checkpoint();
+    state.scenes.splice(sceneIndex + 1, 0, { players: clone(state.players), paths: clone(state.paths) });
+    sceneIndex++;
+    commit();
+    status(`シーン ${sceneIndex + 1} を途中に挿入しました`);
+  }
+
+  function branchScene() {
+    if (playing || sceneIndex < 0) return;
+    const count = state.scenes.length - sceneIndex - 1;
+    if (!count) {
+      status('このシーンが最後です。続きを記録できます');
+      return;
+    }
+    if (!confirm(`シーン ${sceneIndex + 2} 以降の ${count} 件を削除して、シーン ${sceneIndex + 1} から新しい動きを作りますか？`)) return;
+    checkpoint();
+    state.scenes.splice(sceneIndex + 1);
+    commit();
+    status(`シーン ${sceneIndex + 1} から新しい動きを記録できます`);
+  }
+
+  function duplicateScene() {
+    if (playing || sceneIndex < 0) return;
+    checkpoint();
+    state.scenes.splice(sceneIndex + 1, 0, clone(state.scenes[sceneIndex]));
+    sceneIndex++;
+    commit();
+    status('シーンを複製しました');
+  }
+
+  function moveScene(delta) {
+    if (playing || sceneIndex < 0) return;
+    const dest = sceneIndex + delta;
+    if (dest < 0 || dest >= state.scenes.length) return;
+    checkpoint();
+    const [item] = state.scenes.splice(sceneIndex, 1);
+    state.scenes.splice(dest, 0, item);
+    sceneIndex = dest;
+    commit();
+    status('シーンの順番を変更しました');
+  }
+
+  // ファイル出力
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportJSON() {
+    download(
+      new Blob([JSON.stringify({ format: 'ITS-HB-V2', ...state }, null, 2)], { type: 'application/json' }),
+      'handball-tactics-v2.json'
+    );
+  }
+
+  function exportPNG() {
+    const vb = VIEWBOX[state.view];
+    const scale = 2;
+    const copy = svg.cloneNode(true);
+    copy.removeAttribute('style');
+    copy.removeAttribute('class');
+    copy.setAttribute('xmlns', NS);
+    copy.setAttribute('width', vb.w * scale);
+    copy.setAttribute('height', vb.h * scale);
+    const xml = new XMLSerializer().serializeToString(copy);
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = vb.w * scale;
+      c.height = vb.h * scale;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2b3e50';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => {
+        if (b) download(b, 'handball-tactics-v2.png');
+        else alert('PNG出力に失敗しました');
+      }, 'image/png');
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      alert('画像変換に失敗しました');
+    };
+    img.src = url;
+  }
+
+  // 戦術テンプレート（コート向き・攻守に合わせて正確に配置）
+  function template(kind) {
+    if (!kind || playing) return;
+    checkpoint();
+    const v = state.view;
+    const dfFormations = {
+      '6-0':   [[75, 85], [125, 128], [175, 142], [225, 142], [275, 128], [325, 85]],
+      '5-1':   [[75, 85], [132, 130], [200, 142], [268, 130], [325, 85],  [200, 198]],
+      '3-2-1': [[75, 85], [200, 142], [325, 85],  [135, 175], [265, 175], [200, 222]]
+    };
+
+    if (kind === '7attack') {
+      const atkTeam = v === 'half' ? 'B' : 'A';
+      const seventh = state.players.find(p => p.team === atkTeam && p.label === '7th');
+      if (seventh) {
+        seventh.label = 'GK';
+        if (v === 'full-h') { seventh.x = 20; seventh.y = 200; }
+        else if (v === 'full-v') { seventh.x = 200; seventh.y = 780; }
+        else { seventh.x = 200; seventh.y = 380; }
+        status('7人攻撃を解除してGKに戻しました');
+      } else {
+        const gk = state.players.find(p => p.team === atkTeam && p.label === 'GK');
+        if (gk) {
+          gk.label = '7th';
+          if (v === 'full-h') { gk.x = 560; gk.y = 200; }
+          else if (v === 'full-v') { gk.x = 200; gk.y = 240; }
+          else { gk.x = 200; gk.y = 215; }
+          status('7人攻撃に切り替えました（もう一度選ぶとGKに戻ります）');
+        }
+      }
+    } else if (dfFormations[kind]) {
+      const defTeam = v === 'half' ? 'A' : 'B';
+      const defenders = state.players.filter(p => p.team === defTeam && p.label !== 'GK');
+      const coords = dfFormations[kind];
+
+      defenders.forEach((p, i) => {
+        const [ux, uy] = coords[i % coords.length];
+        if (v === 'full-h') {
+          p.x = 800 - uy;
+          p.y = ux;
+        } else {
+          p.x = ux;
+          p.y = uy;
+        }
+        for (const n of state.players) {
+          if (n.team === 'df-node' && n.bindTo === p.id) {
+            n.x = p.x;
+            n.y = p.y;
+          }
+        }
+      });
+      status(`${kind} DF を配置しました`);
+    }
+
+    commit();
+    $('template-select').value = '';
+  }
+
+  function bind(id, fn) {
+    $(id).addEventListener('click', fn);
+  }
+
+  // イベント登録
+  bind('tools-toggle', () => {
+    const panel = $('tools-panel');
+    panel.hidden = !panel.hidden;
+    $('tools-toggle').setAttribute('aria-expanded', String(!panel.hidden));
+  });
+
+  $('piece-style').addEventListener('change', () => {
+    try { localStorage.setItem(STYLE_KEY, $('piece-style').value); } catch {}
+    render();
+  });
+  try { $('piece-style').value = localStorage.getItem(STYLE_KEY) || 'person'; } catch {}
+
+  bind('undo-btn', undo);
+  bind('redo-btn', redo);
+  bind('mode-move', () => setMode('move'));
+  bind('mode-draw-red', () => setMode('draw-red'));
+  bind('mode-draw-blue', () => setMode('draw-blue'));
+
+  for (const [id, t] of [
+    ['add-a-btn', 'A'],
+    ['add-b-btn', 'B'],
+    ['add-cone-btn', 'cone'],
+    ['add-marker-btn', 'marker'],
+    ['add-df-line-btn', 'df-node']
+  ]) {
+    bind(id, () => add(t));
+  }
+
+  bind('undo-line-btn', () => {
+    if (playing || !state.paths.length) return;
+    checkpoint();
+    state.paths.pop();
+    commit();
+    status('直前の線を1本消しました');
+  });
+
+  bind('clear-lines-btn', () => {
+    if (playing) return;
+    checkpoint();
+    state.paths = [];
+    state.players = state.players.filter(p => p.team !== 'df-node');
+    dfAutoEdit = false;
+    commit();
+    status('線とDFラインをすべて消去しました');
+  });
+
+  bind('reset-btn', () => {
+    if (playing) return;
+    if (!confirm('現在の配置・描画・シーンを初期化しますか？（自動保存も更新されます）')) return;
+    checkpoint();
+    state.players = defaults(state.view);
+    dfAutoEdit = false;
+    state.paths = [];
+    state.scenes = [];
+    sceneIndex = -1;
+    commit();
+    status('初期配置に戻しました');
+  });
+
+  $('view-select').addEventListener('change', e => {
+    const next = e.target.value;
+    if (playing) { e.target.value = state.view; return; }
+    if (!confirm('コートを切り替えると現在の配置・描画・シーンが初期化されます。続けますか？')) {
+      e.target.value = state.view;
+      return;
+    }
+    checkpoint();
+    state.view = next;
+    state.players = defaults(next);
+    dfAutoEdit = false;
+    state.paths = [];
+    state.scenes = [];
+    sceneIndex = -1;
+    commit();
+  });
+
+  $('template-select').addEventListener('change', e => template(e.target.value));
+
+  bind('record-scene-btn', () => {
+    if (playing) return;
+    checkpoint();
+    const at = sceneIndex >= 0 ? sceneIndex + 1 : state.scenes.length;
+    state.scenes.splice(at, 0, { players: clone(state.players), paths: clone(state.paths) });
+    sceneIndex = at;
+    commit();
+    status(`シーン ${state.scenes.length} 記録済み`);
+  });
+
+  bind('clear-anim-btn', () => {
+    if (playing) return;
+    if (!confirm('すべてのシーンを削除しますか？')) return;
+    checkpoint();
+    state.scenes = [];
+    sceneIndex = -1;
+    commit();
+    status('全シーンを削除しました');
+  });
+
+  bind('overwrite-scene-btn', overwriteScene);
+  bind('insert-scene-btn', insertScene);
+  bind('delete-scene-btn', deleteScene);
+  bind('branch-scene-btn', branchScene);
+  bind('duplicate-scene-btn', duplicateScene);
+  bind('move-scene-left-btn', () => moveScene(-1));
+  bind('move-scene-right-btn', () => moveScene(1));
+  bind('play-anim-btn', play);
+  bind('stop-btn', stop);
+  bind('prev-scene', () => selectScene(-1));
+  bind('next-scene', () => selectScene(1));
+
+  bind('modal-cancel', closeModal);
+  bind('modal-save', saveName);
+  bind('modal-unbind', unbindDfFromEditing);
+  bind('modal-delete', deleteEditingPiece);
+  $('name-modal').addEventListener('click', e => { if (e.target === $('name-modal')) closeModal(); });
+  $('name-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') saveName();
+    if (e.key === 'Escape') closeModal();
+  });
+
+  bind('save-btn', exportJSON);
+  bind('load-btn', () => $('load-file').click());
+  $('load-file').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const obj = JSON.parse(await file.text());
+      if (!valid(obj)) throw Error('データ形式が不正です');
+      if (!confirm('現在の作戦を読み込んだデータで置き換えますか？')) return;
+      stop();
+      checkpoint();
+      sceneIndex = -1;
+      apply({ view: obj.view, players: obj.players, paths: obj.paths, scenes: obj.scenes, nextId: obj.nextId });
+      status('JSONを読み込みました');
+    } catch (err) {
+      alert('読込エラー: ' + err.message);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  bind('fit-btn', () => {
+    container.scrollLeft = (container.scrollWidth - container.clientWidth) / 2;
+    container.scrollTop = (container.scrollHeight - container.clientHeight) / 2;
+    status('コート表示位置を中央に調整しました');
+  });
+
+  bind('png-btn', exportPNG);
+  bind('fullscreen-btn', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  window.addEventListener('resize', updateView);
+  window.addEventListener('beforeunload', e => {
+    if (active) { e.preventDefault(); e.returnValue = ''; }
+  });
+  window.addEventListener('keydown', e => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  // 初期復元
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (valid(saved)) {
+      state = {
+        view: saved.view,
+        players: saved.players,
+        paths: saved.paths,
+        scenes: saved.scenes,
+        nextId: saved.nextId
+      };
+    }
+  } catch (e) {
+    status('保存データの読込に失敗');
+  }
+
+  setMode('move');
+  render();
+
+  window.__boardV2 = {
+    getState: () => clone(state),
+    undo, redo, add,
+    record: () => $('record-scene-btn').click(),
+    reset: () => $('reset-btn').click(),
+    loadScene, deleteScene, overwriteScene, insertScene, branchScene, duplicateScene, moveScene
+  };
+})();
+  </script>
+</body>
+</html>
