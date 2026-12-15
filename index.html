@@ -3,82 +3,411 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>ITS Handball 作戦ボード v2.5</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>ITS Handball 作戦ボード v2.6</title>
   <style>
-    .no-select { user-select: none; -webkit-user-select: none; }
-    .player-label { font-family: sans-serif; font-weight: bold; pointer-events: none; }
-    .modal-backdrop { backdrop-filter: blur(4px); }
-    .tool-btn.active { background-color: #e5e7eb; border-color: #9ca3af; box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.1); }
-    .animating-piece { transition: transform 1.2s ease-in-out; }
-    .animating-line { transition: x1 1.2s ease-in-out, y1 1.2s ease-in-out, x2 1.2s ease-in-out, y2 1.2s ease-in-out; }
-    .hide-scrollbar::-webkit-scrollbar { display: none; }
-    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
-
-    @media (orientation: portrait) {
-      .responsive-header { flex-wrap: wrap !important; overflow-x: visible !important; white-space: normal !important; }
-      .separator { display: none !important; }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: #f3f4f6;
+      color: #1f2937;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
     }
-    .v2-btn { background:white; border:1px solid #cbd5e1; border-radius:5px; padding:5px 8px; font-weight:600; min-height:32px; }
-    .v2-btn:focus-visible, button:focus-visible {outline:2px solid #2563eb;outline-offset:2px}
-    #board {touch-action:none}
-    @media(max-width:640px){#v2-tools {max-height:100px;overflow-y:auto} .v2-btn{min-height:36px}}
-    .compact-header{background:#fff;z-index:20;flex-shrink:0;box-shadow:0 2px 8px #0002;font-family:system-ui,sans-serif}
-    .primary-bar,.secondary-bar{display:flex;align-items:center;gap:5px;padding:5px 8px;overflow-x:auto;white-space:nowrap}
-    .primary-bar button,.primary-bar select,.secondary-bar select,#tools-panel button,#tools-panel select{font-size:12px;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;padding:7px 9px;min-height:34px;cursor:pointer;color:#1e293b}
-    .primary-bar .brand{font-size:13px;letter-spacing:.5px;color:#1e293b;margin-right:5px}.brand span{color:#2563eb}
-    .primary-bar .active{background:#dbeafe;border-color:#3b82f6}.primary-bar .play-btn{background:#16a34a;color:white;border-color:#16a34a}
-    #tools-toggle{margin-left:auto;background:#e0e7ff!important;font-weight:700}
-    .secondary-bar{padding-top:0;padding-bottom:4px;justify-content:space-between;font-size:11px;color:#475569}
-    .secondary-bar select{padding:3px 5px;min-height:25px}
-    #tools-panel{padding:8px;max-height:36vh;overflow-y:auto;border-top:1px solid #ddd;background:#f8fafc}
-    #tools-panel[hidden]{display:none!important}#tools-panel section{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}#tools-panel section b{font-size:11px;min-width:85px;color:#475569}
-    @media(max-width:640px){
-      .brand{display:none}.primary-bar{gap:5px;padding:7px 6px}
-      .primary-bar button,.primary-bar select{padding:10px 12px;font-size:13px;min-height:44px;flex-shrink:0}
-      .secondary-bar{font-size:12px;padding:3px 8px 6px}
-      #tools-panel button,#tools-panel select{min-height:44px;font-size:13px}
-      #svg-container{justify-content:flex-start;align-items:center;overscroll-behavior:contain}
-      #board{flex:none;max-width:none!important;max-height:none!important}
+    body {
+      display: flex;
+      flex-direction: column;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: env(safe-area-inset-bottom);
     }
-    #scene-list{display:flex;gap:6px;overflow-x:auto;padding:5px 0;max-width:100%;scrollbar-width:thin}
-    .scene-chip{flex:0 0 auto;min-width:92px;padding:9px!important;border:1px solid #cbd5e1!important;background:#fff!important;border-radius:8px!important;font-weight:700}
-    .scene-chip.selected{border:2px solid #2563eb!important;background:#dbeafe!important}
-    #scene-editor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0}
-    #scene-editor button{min-height:40px}
-    .df-edit-hint{background:#dbeafe;color:#1d4ed8;font-weight:700;padding:5px 9px;border-radius:6px}
-    .piece-group{touch-action:none}
-    #svg-container{touch-action:pan-x pan-y}
 
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Header & Toolbar */
+    .compact-header {
+      background: #ffffff;
+      z-index: 20;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+    .primary-bar, .secondary-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: none;
+    }
+    .primary-bar::-webkit-scrollbar, .secondary-bar::-webkit-scrollbar {
+      display: none;
+    }
+    .primary-bar button, .primary-bar select,
+    .secondary-bar select,
+    #tools-panel button, #tools-panel select {
+      font-size: 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      background: #f8fafc;
+      padding: 7px 9px;
+      min-height: 34px;
+      cursor: pointer;
+      color: #1e293b;
+      font-weight: 600;
+    }
+    .primary-bar .brand {
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      color: #1e293b;
+      margin-right: 5px;
+    }
+    .brand span { color: #2563eb; }
+    .primary-bar .tool-btn.active {
+      background: #dbeafe;
+      border-color: #3b82f6;
+      color: #1d4ed8;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.08);
+    }
+    .primary-bar .play-btn {
+      background: #16a34a;
+      color: #ffffff;
+      border-color: #16a34a;
+    }
+    .primary-bar .play-btn.playing {
+      background: #dc2626;
+      border-color: #dc2626;
+    }
+    #tools-toggle {
+      margin-left: auto;
+      background: #e0e7ff;
+      border-color: #a5b4fc;
+      font-weight: 700;
+    }
+    .secondary-bar {
+      padding-top: 0;
+      padding-bottom: 4px;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #475569;
+    }
+    .secondary-bar select {
+      padding: 3px 6px;
+      min-height: 26px;
+    }
+
+    /* Tools Drawer */
+    #tools-panel {
+      padding: 8px;
+      max-height: 38vh;
+      overflow-y: auto;
+      border-top: 1px solid #e2e8f0;
+      background: #f8fafc;
+      -webkit-overflow-scrolling: touch;
+    }
+    #tools-panel section {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    #tools-panel section:last-child { margin-bottom: 0; }
+    #tools-panel section b {
+      font-size: 11px;
+      min-width: 85px;
+      color: #475569;
+    }
+    #scene-list {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 5px 0;
+      max-width: 100%;
+      scrollbar-width: thin;
+    }
+    .scene-chip {
+      flex: 0 0 auto;
+      min-width: 86px;
+      padding: 8px !important;
+      border: 1px solid #cbd5e1 !important;
+      background: #ffffff !important;
+      border-radius: 8px !important;
+      font-weight: 700;
+    }
+    .scene-chip.selected {
+      border: 2px solid #2563eb !important;
+      background: #dbeafe !important;
+      color: #1d4ed8 !important;
+    }
+    #scene-editor {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0;
+    }
+    #scene-editor button { min-height: 38px; }
+    #scene-selection {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin-right: 4px;
+    }
+
+    /* Main Board Area */
+    #svg-container {
+      flex: 1 1 auto;
+      position: relative;
+      width: 100%;
+      background: #2b3e50;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: pan-x pan-y;
+      -webkit-overflow-scrolling: touch;
+    }
+    #board {
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      display: block;
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.28));
+      touch-action: pan-x pan-y;
+    }
+    #board.drawing-mode {
+      touch-action: none;
+    }
+    .piece-group {
+      touch-action: none;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+      padding: 16px;
+      width: 270px;
+      max-width: 90%;
+    }
+    .modal-title {
+      margin: 0 0 12px 0;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 14px;
+      font-weight: 700;
+      color: #1f2937;
+      text-align: center;
+    }
+    .modal-input {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 8px;
+      margin-bottom: 12px;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      color: #1e293b;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .modal-actions button {
+      flex: 1;
+      padding: 9px 8px;
+      border: none;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-cancel { background: #e5e7eb; color: #374151; }
+    .btn-save { background: #2563eb; color: #ffffff; }
+    .modal-sub-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #e5e7eb;
+    }
+    .modal-sub-actions button {
+      width: 100%;
+      padding: 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-unbind {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe !important;
+    }
+    .btn-danger {
+      background: #fef2f2;
+      color: #dc2626;
+      border-color: #fecaca !important;
+    }
+
+    @media (max-width: 640px) {
+      .brand { display: none; }
+      .primary-bar { gap: 5px; padding: 6px; }
+      .primary-bar button, .primary-bar select {
+        padding: 9px 11px;
+        font-size: 13px;
+        min-height: 42px;
+        flex-shrink: 0;
+      }
+      .secondary-bar { font-size: 12px; padding: 3px 8px 6px; }
+      #tools-panel button, #tools-panel select {
+        min-height: 42px;
+        font-size: 13px;
+      }
+      #svg-container {
+        justify-content: flex-start;
+        align-items: center;
+        overscroll-behavior: contain;
+      }
+      #svg-container.centered-mobile {
+        justify-content: center;
+      }
+      #board {
+        flex: none;
+        max-width: none !important;
+        max-height: none !important;
+      }
+    }
   </style>
 </head>
-<body class="bg-gray-100 h-screen w-screen overflow-hidden flex flex-col font-sans text-gray-800 touch-none select-none">
+<body>
 
   <header class="compact-header">
     <div class="primary-bar">
       <strong class="brand">ITS <span>TACTICS</span></strong>
-      <select id="view-select" aria-label="コート"><option value="full-h">フル横</option><option value="full-v">フル縦</option><option value="half">ハーフ</option></select>
+      <select id="view-select" aria-label="コート">
+        <option value="full-h">フル横</option>
+        <option value="full-v">フル縦</option>
+        <option value="half">ハーフ</option>
+      </select>
       <button id="mode-move" class="tool-btn active">☝ 駒を移動</button>
       <button id="mode-draw-red" class="tool-btn">✎ 赤線</button>
       <button id="mode-draw-blue" class="tool-btn">✎ 青線</button>
-      <button id="undo-btn" title="戻す">↶</button><button id="redo-btn" title="やり直す">↷</button>
+      <button id="undo-btn" title="戻す">↶</button>
+      <button id="redo-btn" title="やり直す">↷</button>
       <button id="record-scene-btn" title="現在の配置をアニメーションの1コマとして保存">＋ シーン記録 <span id="scene-count">0</span></button>
       <button id="play-anim-btn" class="play-btn">▶ 再生</button>
       <button id="tools-toggle" aria-expanded="false" aria-controls="tools-panel">☰ ツール</button>
     </div>
-    <div class="secondary-bar"><label>駒の表示 <select id="piece-style"><option value="person">人形</option><option value="circle">丸駒</option></select></label><span id="status" role="status" aria-live="polite">自動保存 有効</span></div>
+    <div class="secondary-bar">
+      <label>駒の表示
+        <select id="piece-style">
+          <option value="person">人形</option>
+          <option value="circle">丸駒</option>
+        </select>
+      </label>
+      <span id="status" role="status" aria-live="polite">自動保存 有効</span>
+    </div>
     <div id="tools-panel" hidden>
-      <section><b>駒・備品</b><button id="add-a-btn">＋赤選手</button><button id="add-b-btn">＋青選手</button><button id="add-df-line-btn">＋DFライン（接続）</button><button id="add-cone-btn">＋コーン</button><button id="add-marker-btn">＋マーカー</button></section>
-      <section><b>作戦・描画</b><select id="template-select"><option value="">戦術テンプレート</option><option value="6-0">6-0 DF</option><option value="5-1">5-1 DF</option><option value="3-2-1">3-2-1 DF</option><option value="7attack">7人攻撃</option></select><select id="line-style"><option value="move">移動（実線）</option><option value="pass">パス（破線）</option><option value="shot">シュート（太線）</option></select><button id="clear-lines-btn">線・DFライン消去</button></section>
-      <section><b>シーン</b><button id="prev-scene">◀ 前</button><button id="next-scene">次 ▶</button><button id="stop-btn">■ 停止</button><button id="clear-anim-btn">全シーン削除</button><label>速度 <select id="speed-select"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></section>
-      <section style="display:block"><b>シーン一覧（選択して編集）</b><div id="scene-list" aria-label="記録したシーン一覧"></div><div id="scene-editor"><span id="scene-selection">シーン未選択</span><button id="overwrite-scene-btn">このシーンを上書き</button><button id="insert-scene-btn">この次に追加</button><button id="delete-scene-btn">選択シーンを削除</button><button id="branch-scene-btn">ここから作り直す</button><button id="duplicate-scene-btn">シーン複製</button><button id="move-scene-left-btn">◀ 順番変更</button><button id="move-scene-right-btn">順番変更 ▶</button></div></section>
-      <section><b>ファイル・画面</b><button id="save-btn">JSON保存</button><button id="load-btn">JSON読込</button><input type="file" id="load-file" accept=".json,application/json" hidden><button id="png-btn">PNG出力</button><button id="fullscreen-btn">全画面</button><button id="reset-btn">初期化</button><button id="fit-btn">コート全体表示</button></section>
+      <section>
+        <b>駒・備品</b>
+        <button id="add-a-btn">＋赤選手</button>
+        <button id="add-b-btn">＋青選手</button>
+        <button id="add-df-line-btn">＋DFライン（接続）</button>
+        <button id="add-cone-btn">＋コーン</button>
+        <button id="add-marker-btn">＋マーカー</button>
+      </section>
+      <section>
+        <b>作戦・描画</b>
+        <select id="template-select">
+          <option value="">戦術テンプレート</option>
+          <option value="6-0">6-0 DF</option>
+          <option value="5-1">5-1 DF</option>
+          <option value="3-2-1">3-2-1 DF</option>
+          <option value="7attack">7人攻撃（切替）</option>
+        </select>
+        <select id="line-style">
+          <option value="move">移動（実線）</option>
+          <option value="pass">パス（破線）</option>
+          <option value="shot">シュート（太線）</option>
+        </select>
+        <button id="undo-line-btn">直前の線を消す</button>
+        <button id="clear-lines-btn">線・DFライン全消去</button>
+      </section>
+      <section>
+        <b>シーン</b>
+        <button id="prev-scene">◀ 前</button>
+        <button id="next-scene">次 ▶</button>
+        <button id="stop-btn">■ 停止</button>
+        <button id="clear-anim-btn">全シーン削除</button>
+        <label>速度
+          <select id="speed-select">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </section>
+      <section style="display:block">
+        <b>シーン一覧（選択して編集）</b>
+        <div id="scene-list" aria-label="記録したシーン一覧"></div>
+        <div id="scene-editor">
+          <span id="scene-selection">シーン未選択</span>
+          <button id="overwrite-scene-btn">このシーンを上書き</button>
+          <button id="insert-scene-btn">この次に追加</button>
+          <button id="delete-scene-btn">選択シーンを削除</button>
+          <button id="branch-scene-btn">ここから作り直す</button>
+          <button id="duplicate-scene-btn">シーン複製</button>
+          <button id="move-scene-left-btn">◀ 順番変更</button>
+          <button id="move-scene-right-btn">順番変更 ▶</button>
+        </div>
+      </section>
+      <section>
+        <b>ファイル・画面</b>
+        <button id="save-btn">JSON保存</button>
+        <button id="load-btn">JSON読込</button>
+        <input type="file" id="load-file" accept=".json,application/json" hidden>
+        <button id="png-btn">PNG出力</button>
+        <button id="fullscreen-btn">全画面</button>
+        <button id="reset-btn">初期化</button>
+        <button id="fit-btn">コート中央表示</button>
+      </section>
     </div>
   </header>
 
-  <main class="flex-grow relative w-full bg-[#2b3e50] overflow-auto flex items-center justify-center" id="svg-container">
-    <svg id="board" viewBox="-25 -15 850 430" preserveAspectRatio="xMidYMid meet" class="w-full h-full max-h-full object-contain block transition-all duration-500 touch-none drop-shadow-lg">
+  <main id="svg-container">
+    <svg id="board" viewBox="-25 -15 850 430" preserveAspectRatio="xMidYMid meet">
       <defs>
         <clipPath id="court-clip-full-h"><rect x="0" y="0" width="800" height="400" /></clipPath>
         <clipPath id="court-clip-full-v"><rect x="0" y="0" width="400" height="800" /></clipPath>
@@ -96,7 +425,7 @@
 
         <linearGradient id="coneGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stop-color="#fdba74" />
-          <stop offset="20%" stop-color="#f97316" />
+          <stop offset="25%" stop-color="#f97316" />
           <stop offset="80%" stop-color="#ea580c" />
           <stop offset="100%" stop-color="#9a3412" />
         </linearGradient>
@@ -115,6 +444,7 @@
         </marker>
       </defs>
 
+      <!-- フルコート横 -->
       <g id="court-full-h">
         <rect x="-100" y="-100" width="1000" height="600" fill="#2b3e50" />
         <rect x="0" y="0" width="800" height="400" fill="url(#courtGrad)" />
@@ -137,6 +467,7 @@
         <rect x="800" y="170" width="20" height="60" fill="url(#goalPattern)" stroke="white" stroke-width="2" />
       </g>
 
+      <!-- フルコート縦 -->
       <g id="court-full-v" style="display: none;">
         <rect x="-100" y="-100" width="600" height="1000" fill="#2b3e50" />
         <rect x="0" y="0" width="400" height="800" fill="url(#courtGrad)" />
@@ -146,11 +477,11 @@
           <path d="M 50 0 A 120 120 0 0 0 170 120 L 230 120 A 120 120 0 0 0 350 0 Z" fill="#4da6ff" stroke="white" stroke-width="2" />
           <path d="M -10 0 A 180 180 0 0 0 170 180 L 230 180 A 180 180 0 0 0 410 0" fill="none" stroke="white" stroke-width="2" stroke-dasharray="10, 10" />
           <line x1="190" y1="140" x2="210" y2="140" stroke="white" stroke-width="2" />
-          <line x1="185" y1="80" x2="215" y2="80" stroke="white" stroke-width="2" />
+          <line x1="195" y1="80" x2="205" y2="80" stroke="white" stroke-width="2" />
           <path d="M 50 800 A 120 120 0 0 1 170 680 L 230 680 A 120 120 0 0 1 350 800 Z" fill="#4da6ff" stroke="white" stroke-width="2" />
           <path d="M -10 800 A 180 180 0 0 1 170 620 L 230 620 A 180 180 0 0 1 410 800" fill="none" stroke="white" stroke-width="2" stroke-dasharray="10, 10" />
           <line x1="190" y1="660" x2="210" y2="660" stroke="white" stroke-width="2" />
-          <line x1="185" y1="720" x2="215" y2="720" stroke="white" stroke-width="2" />
+          <line x1="195" y1="720" x2="205" y2="720" stroke="white" stroke-width="2" />
         </g>
         <rect x="0" y="0" width="400" height="800" fill="none" stroke="white" stroke-width="3" />
         <line x1="-5" y1="310" x2="5" y2="310" stroke="white" stroke-width="3" />
@@ -161,6 +492,7 @@
         <rect x="170" y="800" width="60" height="20" fill="url(#goalPattern)" stroke="white" stroke-width="2" />
       </g>
 
+      <!-- ハーフコート -->
       <g id="court-half" style="display: none;">
         <rect x="-100" y="-100" width="600" height="600" fill="#2b3e50" />
         <rect x="0" y="0" width="400" height="400" fill="url(#courtGrad)" />
@@ -169,7 +501,7 @@
           <path d="M 50 0 A 120 120 0 0 0 170 120 L 230 120 A 120 120 0 0 0 350 0 Z" fill="#4da6ff" stroke="white" stroke-width="2" />
           <path d="M -10 0 A 180 180 0 0 0 170 180 L 230 180 A 180 180 0 0 0 410 0" fill="none" stroke="white" stroke-width="2" stroke-dasharray="10, 10" />
           <line x1="190" y1="140" x2="210" y2="140" stroke="white" stroke-width="2" />
-          <line x1="185" y1="80" x2="215" y2="80" stroke="white" stroke-width="2" />
+          <line x1="195" y1="80" x2="205" y2="80" stroke="white" stroke-width="2" />
         </g>
         <rect x="0" y="0" width="400" height="400" fill="none" stroke="white" stroke-width="3" />
         <line x1="-5" y1="310" x2="5" y2="310" stroke="white" stroke-width="3" />
@@ -183,96 +515,411 @@
     </svg>
   </main>
 
-  <div id="name-modal" class="fixed inset-0 bg-black bg-opacity-50 modal-backdrop hidden flex justify-center items-center z-50">
-    <div class="bg-white rounded-xl shadow-xl p-4 w-64 max-w-[90%] transform transition-all">
-      <h3 class="text-sm font-bold text-gray-800 mb-3 text-center border-b pb-2">駒の名前を変更</h3>
-      <input type="text" id="name-input" class="w-full border border-gray-300 rounded p-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-center text-lg font-bold" autocomplete="off" maxlength="8" placeholder="背番号など">
-      <div class="flex justify-between gap-2">
-        <button id="modal-cancel" class="flex-1 py-1.5 bg-gray-200 text-gray-700 rounded text-sm font-bold">キャンセル</button>
-        <button id="modal-save" class="flex-1 py-1.5 bg-blue-600 text-white rounded text-sm font-bold shadow">保存</button>
+  <div id="name-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <h3 id="modal-title" class="modal-title">駒の編集</h3>
+      <input type="text" id="name-input" class="modal-input" autocomplete="off" maxlength="8" placeholder="背番号・ポジション">
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn-cancel" type="button">キャンセル</button>
+        <button id="modal-save" class="btn-save" type="button">保存</button>
+      </div>
+      <div id="modal-sub-actions" class="modal-sub-actions">
+        <button id="modal-unbind" class="btn-unbind" type="button" hidden>DFラインの接続を解除</button>
+        <button id="modal-delete" class="btn-danger" type="button">この駒を削除</button>
       </div>
     </div>
   </div>
 
   <script>
 (() => {
-'use strict';
-const $=id=>document.getElementById(id), svg=$('board'), layer=$('players-layer'), draw=$('draw-layer'), df=$('df-lines-layer');
-const NS='http://www.w3.org/2000/svg', KEY='its_handball_board_v2';
-const clone=o=>JSON.parse(JSON.stringify(o));
-const base={
- 'full-h':[{team:'A',label:'GK',x:20,y:200},{team:'A',label:'LW',x:130,y:60},{team:'A',label:'LB',x:150,y:120},{team:'A',label:'CB',x:150,y:200},{team:'A',label:'RB',x:150,y:280},{team:'A',label:'RW',x:130,y:340},{team:'A',label:'PV',x:130,y:160},{team:'B',label:'GK',x:780,y:200},{team:'B',label:'RW',x:670,y:40},{team:'B',label:'RB',x:650,y:100},{team:'B',label:'CB',x:650,y:200},{team:'B',label:'LB',x:650,y:300},{team:'B',label:'LW',x:670,y:360},{team:'B',label:'PV',x:670,y:240},{team:'ball',label:'●',x:400,y:200}],
- 'full-v':[{team:'A',label:'GK',x:200,y:780},{team:'A',label:'LW',x:60,y:670},{team:'A',label:'LB',x:120,y:650},{team:'A',label:'CB',x:200,y:650},{team:'A',label:'RB',x:280,y:650},{team:'A',label:'RW',x:340,y:670},{team:'A',label:'PV',x:200,y:670},{team:'B',label:'GK',x:200,y:20},{team:'B',label:'RW',x:40,y:130},{team:'B',label:'RB',x:100,y:150},{team:'B',label:'CB',x:200,y:150},{team:'B',label:'LB',x:300,y:150},{team:'B',label:'LW',x:360,y:130},{team:'B',label:'PV',x:200,y:130},{team:'ball',label:'●',x:200,y:400}],
- 'half':[{team:'A',label:'GK',x:200,y:20},{team:'A',label:'LW',x:70,y:110},{team:'A',label:'LB',x:130,y:130},{team:'A',label:'CB',x:200,y:140},{team:'A',label:'RB',x:270,y:130},{team:'A',label:'RW',x:330,y:110},{team:'A',label:'PV',x:200,y:110},{team:'B',label:'GK',x:200,y:380},{team:'B',label:'LW',x:40,y:300},{team:'B',label:'LB',x:120,y:250},{team:'B',label:'CB',x:200,y:270},{team:'B',label:'RB',x:280,y:250},{team:'B',label:'RW',x:360,y:300},{team:'B',label:'PV',x:200,y:160},{team:'ball',label:'●',x:200,y:240}]
-};
-const defaults=view=>base[view].map((p,i)=>({...p,id:p.team==='ball'?'ball':p.team.toLowerCase()+(i+1)}));
-let state={view:'full-h',players:defaults('full-h'),paths:[],scenes:[],nextId:100},mode='move',dfAutoEdit=false,history=[],future=[],active=null,playing=false,playToken=0,sceneIndex=-1,editingId=null,dirty=false;
-function status(t){$('status').textContent=t}
-function snapshot(){return clone(state)}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));status('自動保存済み')}catch(e){status('保存不可：JSON出力を使用してください')}}
-function checkpoint(){history.push(snapshot());if(history.length>80)history.shift();future=[]}
-function commit(){dirty=true;persist();render()}
-function apply(s){dfAutoEdit=false;state=clone(s);sceneIndex=-1;persist();render()}
-function undo(){if(!history.length||playing)return;future.push(snapshot());apply(history.pop())}
-function redo(){if(!future.length||playing)return;history.push(snapshot());apply(future.pop())}
-function valid(s){return s&&['full-h','full-v','half'].includes(s.view)&&Array.isArray(s.players)&&s.players.length<=500&&s.players.every(p=>typeof p.id==='string'&&typeof p.team==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&typeof p.label==='string')&&Array.isArray(s.paths)&&s.paths.length<=2000&&s.paths.every(p=>typeof p.d==='string'&&p.d.length<100000&&['red','blue'].includes(p.color))&&Array.isArray(s.scenes)&&s.scenes.length<=200&&s.scenes.every(c=>Array.isArray(c.players)&&c.players.length<=500&&c.players.every(p=>typeof p.id==='string'&&typeof p.team==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&typeof p.label==='string')&&Array.isArray(c.paths)&&c.paths.length<=2000&&c.paths.every(p=>typeof p.d==='string'&&p.d.length<100000&&['red','blue'].includes(p.color)))&&Number.isInteger(s.nextId)}
-function view(){const v=state.view;$('view-select').value=v;['full-h','full-v','half'].forEach(k=>{$('court-'+k).style.display=k===v?'block':'none'});svg.setAttribute('viewBox',v==='full-h'?'-25 -15 850 430':v==='full-v'?'-15 -25 430 850':'-15 -25 430 440');const mobile=window.innerWidth<=640;svg.style.width=mobile?(v==='full-h'?'850px':v==='full-v'?'min(100%, 430px)':'min(100%, 480px)'):'100%';svg.style.height=mobile?(v==='full-h'?'430px':v==='full-v'?'min(100%, 780px)':'min(100%, 480px)'):'100%'}
-function el(tag,attrs={},parent){let n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(parent)parent.appendChild(n);return n}
-function render(){view();layer.replaceChildren();df.replaceChildren();draw.replaceChildren();for(const p of state.paths){el('path',{d:p.d,fill:'none',stroke:p.color==='red'?'#ef4444':'#3b82f6','stroke-width':p.style==='shot'?6:4,'stroke-dasharray':p.style==='pass'?'9 7':'', 'stroke-linecap':'round','stroke-linejoin':'round','marker-end':`url(#arrow-${p.color})`,opacity:'.85'},draw)}
- const groups={};for(const p of state.players.filter(p=>p.team==='df-node'))(groups[p.groupId]??=[]).push(p);for(const nodes of Object.values(groups)){if(nodes.length===2)el('line',{x1:nodes[0].x,y1:nodes[0].y,x2:nodes[1].x,y2:nodes[1].y,stroke:'#3b82f6','stroke-opacity':'.4','stroke-width':14,'stroke-linecap':'round','pointer-events':'none'},df)}
- for(const p of [...state.players.filter(p=>p.team==='df-node'),...state.players.filter(p=>p.team!=='df-node')]){const g=el('g',{'data-id':p.id,transform:`translate(${p.x} ${p.y})`,class:'piece-group',style:p.team==='df-node'?(dfAutoEdit&&!p.bindTo?'cursor:grab':'pointer-events:none;opacity:.7'):'cursor:grab'},layer);if(p.team==='df-node'){el('circle',{r:dfAutoEdit&&!p.bindTo?25:15,fill:'transparent'},g);if(!p.bindTo)el('circle',{r:7,fill:'#3b82f6',stroke:'white','stroke-width':2},g)}else if(p.team==='cone'){el('path',{d:'M -10 10 L 0 -13 L 10 10 Z',fill:'#f97316',stroke:'white'},g)}else if(p.team==='marker'){el('circle',{r:12,fill:'#eab308',stroke:'white'},g)}else{el('circle',{r:25,fill:'transparent','pointer-events':'all'},g);const ball=p.team==='ball',person=!ball&&$('piece-style').value==='person',fill=ball?'#facc15':p.team==='A'?'#ef4444':'#3b82f6';if(person){el('circle',{cx:0,cy:-13,r:7,fill,stroke:'white','stroke-width':1.6},g);el('path',{d:'M -9 -3 Q 0 -7 9 -3 L 12 11 L 6 12 L 4 6 L 4 19 L -3 19 L -4 6 L -6 12 L -12 11 Z',fill,stroke:'white','stroke-width':1.4,'stroke-linejoin':'round'},g);el('rect',{x:-13,y:-27,width:26,height:10,rx:3,fill:'#111827',opacity:'.85'},g)}else{el('circle',{r:ball?11:16,fill,stroke:'white','stroke-width':2},g)}const t=el('text',{x:0,y:person?-19:4,'text-anchor':'middle',fill:person?'white':ball?'#111':'white','font-size':p.label.length>3?8:person?8:12,'font-weight':'bold','pointer-events':'none'},g);t.textContent=p.label} }
- renderSceneList();$('scene-count').textContent=state.scenes.length;$('undo-btn').disabled=!history.length;$('redo-btn').disabled=!future.length;
-}
-function pos(e){const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=svg.getScreenCTM();if(!m)return{x:0,y:0};const q=pt.matrixTransform(m.inverse());return{x:q.x,y:q.y}}
-function bounds(p){const [w,h]=state.view==='full-h'?[800,400]:state.view==='full-v'?[400,800]:[400,400];return{x:Math.max(-22,Math.min(w+22,p.x)),y:Math.max(-22,Math.min(h+22,p.y))}}
-function setMode(m){if(dfAutoEdit&&m!=='move'){dfAutoEdit=false;status('DFラインの接続を中断しました')}mode=m;['move','draw-red','draw-blue'].forEach(x=>$('mode-'+x).classList.toggle('active',x===m));svg.style.cursor=m==='move'?'default':'crosshair';status(m==='move'?(dfAutoEdit?'DFライン接続中：青い端点を選手に重ねてください':'駒の移動モード'):'描画モード：線を描けます')}
-svg.addEventListener('pointerdown',e=>{if(playing||e.button!==0)return;const target=e.target.closest?.('.piece-group');const p=target&&state.players.find(x=>x.id===target.dataset.id);if(mode==='move'&&(!p||(p.team==='df-node'&&(!dfAutoEdit||!!p.bindTo))))return;if(mode!=='move'&&target)return;checkpoint();const at=pos(e);active={id:e.pointerId,start:at,moved:false,player:mode==='move'?p:null,offset:p?{x:at.x-p.x,y:at.y-p.y}:null,points:mode==='move'?null:[at]};svg.setPointerCapture(e.pointerId);e.preventDefault()});
-svg.addEventListener('pointermove',e=>{if(!active||active.id!==e.pointerId)return;const at=pos(e);if(Math.hypot(at.x-active.start.x,at.y-active.start.y)>3)active.moved=true;if(active.player){const p=active.player,q=bounds({x:at.x-active.offset.x,y:at.y-active.offset.y});p.x=q.x;p.y=q.y;if(p.team==='df-node'){const near=state.players.filter(x=>['A','B'].includes(x.team)).map(x=>({p:x,d:Math.hypot(x.x-p.x,x.y-p.y)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<48){p.x=near.p.x;p.y=near.p.y;p.bindTo=near.p.id}else p.bindTo=null}else state.players.filter(n=>n.team==='df-node'&&n.bindTo===p.id).forEach(n=>{n.x=p.x;n.y=p.y});render()}else{active.points.push(at);const color=mode==='draw-red'?'red':'blue';const d=active.points.map((q,i)=>`${i?'L':'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' ');const prev=draw.querySelector('[data-preview]');if(prev)prev.remove();el('path',{'data-preview':'1',d,fill:'none',stroke:color==='red'?'#ef4444':'#3b82f6','stroke-width':4,'stroke-linecap':'round'},draw)}e.preventDefault()});
-function endPointer(e,cancel=false){if(!active||active.id!==e.pointerId)return;const a=active;active=null;try{svg.releasePointerCapture(e.pointerId)}catch{}if(cancel){apply(history.pop());return}if(a.player){if(!a.moved&&a.player.team!=='ball'&&!['cone','marker','df-node'].includes(a.player.team)){history.pop();openModal(a.player.id);return}if(!a.moved&&a.player.team!=='df-node'){history.pop();render();return}if(a.player.team==='df-node'){const nearest=state.players.filter(p=>['A','B'].includes(p.team)).map(p=>({p,d:Math.hypot(p.x-a.player.x,p.y-a.player.y)})).sort((a,b)=>a.d-b.d)[0];if(nearest&&nearest.d<48){a.player.bindTo=nearest.p.id;a.player.x=nearest.p.x;a.player.y=nearest.p.y}if(state.players.filter(n=>n.team==='df-node'&&n.groupId===a.player.groupId).every(n=>!!n.bindTo)){dfAutoEdit=false;status('DFライン接続完了。端点は選手の背後に固定されました')}}}else if(a.points.length>1){state.paths.push({d:a.points.map((q,i)=>`${i?'L':'M'} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' '),color:mode==='draw-red'?'red':'blue',style:$('line-style').value})}else{history.pop();render();return}commit()}
-svg.addEventListener('pointerup',e=>endPointer(e));svg.addEventListener('pointercancel',e=>endPointer(e,true));
-function add(team){if(playing)return;checkpoint();const [x,y]=state.view==='full-h'?[400,200]:state.view==='full-v'?[200,400]:[200,200];const id=state.nextId++;if(team==='df-node'){dfAutoEdit=true;setMode('move');$('tools-panel').hidden=true;$('tools-toggle').setAttribute('aria-expanded','false');const groupId='df_'+id;state.players.push({id:groupId+'_1',team,groupId,label:'',x:x-50,y},{id:groupId+'_2',team,groupId,label:'',x:x+50,y})}else state.players.push({id:'new_'+id,team,label:team==='A'||team==='B'?'+':'',x,y});commit()}
-function openModal(id){editingId=id;const p=state.players.find(x=>x.id===id);$('name-input').value=p?.label||'';$('name-modal').classList.remove('hidden');$('name-input').focus()}
-function closeModal(){$('name-modal').classList.add('hidden');editingId=null}
-function saveName(){if(editingId){checkpoint();const p=state.players.find(x=>x.id===editingId);if(p)p.label=$('name-input').value.trim().slice(0,8)||' ';commit()}closeModal()}
-function stop(){playToken++;playing=false;$('play-anim-btn').textContent='▶ 再生';status('再生停止')}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function play(){if(playing)return;if(state.scenes.length<2){alert('2シーン以上記録してください');return}playing=true;const token=++playToken,original=snapshot(),scenes=clone(state.scenes),speed=Number($('speed-select').value);$('play-anim-btn').textContent='再生中…';for(let i=0;i<scenes.length&&token===playToken;i++){const target=scenes[i];if(i===0){state.players=clone(target.players);state.paths=clone(target.paths);render();await sleep(250/speed);continue}const start=clone(state.players),duration=1200/speed,t0=performance.now();while(token===playToken){const t=Math.min(1,(performance.now()-t0)/duration),ease=t*t*(3-2*t);state.players=target.players.map(p=>{const a=start.find(x=>x.id===p.id);return a?{...p,x:a.x+(p.x-a.x)*ease,y:a.y+(p.y-a.y)*ease}:clone(p)});state.paths=clone(target.paths);render();if(t>=1)break;await new Promise(requestAnimationFrame)}sceneIndex=i}if(token===playToken){state.players=clone(original.players);state.paths=clone(original.paths);playing=false;$('play-anim-btn').textContent='▶ 再生';render();status('再生終了（元の配置に復元）')}else{state.players=clone(original.players);state.paths=clone(original.paths);render()}}
-function renderSceneList(){
- const list=$('scene-list');list.replaceChildren();
- state.scenes.forEach((scene,i)=>{const b=document.createElement('button');b.type='button';b.className='scene-chip'+(sceneIndex===i?' selected':'');b.textContent=`${i+1} コマ目`;b.setAttribute('aria-pressed',String(sceneIndex===i));b.addEventListener('click',()=>loadScene(i));list.appendChild(b)});
- $('scene-selection').textContent=sceneIndex>=0&&sceneIndex<state.scenes.length?`選択中：${sceneIndex+1} / ${state.scenes.length}`:'シーン未選択';
- for(const id of ['overwrite-scene-btn','insert-scene-btn','delete-scene-btn','branch-scene-btn','duplicate-scene-btn','move-scene-left-btn','move-scene-right-btn'])$(id).disabled=sceneIndex<0||sceneIndex>=state.scenes.length||playing;
-}
-function loadScene(i){if(playing||i<0||i>=state.scenes.length)return;checkpoint();sceneIndex=i;state.players=clone(state.scenes[i].players);state.paths=clone(state.scenes[i].paths);dfAutoEdit=false;commit();status(`シーン ${i+1} を編集できます`)}
-function selectScene(delta){if(playing||!state.scenes.length)return;loadScene(sceneIndex<0?(delta>0?0:state.scenes.length-1):(sceneIndex+delta+state.scenes.length)%state.scenes.length)}
-function deleteScene(){if(playing||sceneIndex<0)return;const i=sceneIndex;if(!confirm(`シーン ${i+1} だけを削除しますか？ 残りのシーンは保持されます。`))return;checkpoint();state.scenes.splice(i,1);sceneIndex=state.scenes.length?Math.min(i,state.scenes.length-1):-1;commit();status(`シーン ${i+1} を削除しました`)}
-function overwriteScene(){if(playing||sceneIndex<0)return;checkpoint();state.scenes[sceneIndex]={players:clone(state.players),paths:clone(state.paths)};commit();status(`シーン ${sceneIndex+1} を上書きしました`)}
-function insertScene(){if(playing||sceneIndex<0)return;checkpoint();state.scenes.splice(sceneIndex+1,0,{players:clone(state.players),paths:clone(state.paths)});sceneIndex++;commit();status(`シーン ${sceneIndex+1} を途中に挿入しました`)}
-function branchScene(){if(playing||sceneIndex<0)return;const count=state.scenes.length-sceneIndex-1;if(!count){status('このシーンが最後です。続きを記録できます');return}if(!confirm(`シーン ${sceneIndex+2} 以降の ${count} 件を削除して、シーン ${sceneIndex+1} から新しい動きを作りますか？`))return;checkpoint();state.scenes.splice(sceneIndex+1);commit();status(`シーン ${sceneIndex+1} から新しい動きを記録できます`)}
-function duplicateScene(){if(playing||sceneIndex<0)return;checkpoint();state.scenes.splice(sceneIndex+1,0,clone(state.scenes[sceneIndex]));sceneIndex++;commit();status('シーンを複製しました')}
-function moveScene(delta){if(playing||sceneIndex<0)return;const dest=sceneIndex+delta;if(dest<0||dest>=state.scenes.length)return;checkpoint();const [item]=state.scenes.splice(sceneIndex,1);state.scenes.splice(dest,0,item);sceneIndex=dest;commit();status('シーンの順番を変更しました')}
-function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
-function exportJSON(){download(new Blob([JSON.stringify({format:'ITS-HB-V2',...state},null,2)],{type:'application/json'}),'handball-tactics-v2.json')}
-function exportPNG(){const copy=svg.cloneNode(true);copy.setAttribute('xmlns',NS);copy.setAttribute('width',state.view==='full-h'?1200:800);copy.setAttribute('height',state.view==='full-v'?1600:state.view==='full-h'?645:880);const xml=new XMLSerializer().serializeToString(copy);const img=new Image(),url=URL.createObjectURL(new Blob([xml],{type:'image/svg+xml'}));img.onload=()=>{const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);c.toBlob(b=>{if(b)download(b,'handball-tactics-v2.png');else alert('PNG出力に失敗しました')},'image/png');URL.revokeObjectURL(url)};img.onerror=()=>{URL.revokeObjectURL(url);alert('画像変換に失敗しました')};img.src=url}
-function template(kind){if(!kind||playing)return;checkpoint();const v=state.view,w=v==='full-h'?800:400,h=v==='full-v'?800:400;const defenders=state.players.filter(p=>p.team==='B'&&p.label!=='GK');const positions=kind==='6-0'?[[-.34,.22],[-.2,.27],[-.07,.29],[.07,.29],[.2,.27],[.34,.22]]:kind==='5-1'?[[-.34,.22],[-.17,.27],[0,.29],[.17,.27],[.34,.22],[0,.47]]:[[-.32,.2],[0,.25],[.32,.2],[-.18,.44],[.18,.44],[0,.60]];if(kind==='7attack'){const g=state.players.find(p=>p.team==='A'&&p.label==='GK');if(g){g.label='7th';g.x=w*.5;g.y=h*.55}}else defenders.forEach((p,i)=>{const [dx,dy]=positions[i%positions.length];if(v==='full-h'){p.x=w*.76+dx*140;p.y=h*.5+dy*200-50}else{p.x=w*.5+dx*280;p.y=h*.23+dy*180}});commit();$('template-select').value=''}
-function bind(id,fn){$(id).addEventListener('click',fn)}
-bind('tools-toggle',()=>{const panel=$('tools-panel');panel.hidden=!panel.hidden;$('tools-toggle').setAttribute('aria-expanded',String(!panel.hidden))});$('piece-style').addEventListener('change',()=>{try{localStorage.setItem('its_hb_piece_style',$('piece-style').value)}catch{}render()});try{$('piece-style').value=localStorage.getItem('its_hb_piece_style')||'person'}catch{};bind('undo-btn',undo);bind('redo-btn',redo);bind('mode-move',()=>setMode('move'));bind('mode-draw-red',()=>setMode('draw-red'));bind('mode-draw-blue',()=>setMode('draw-blue'));
-for(const [id,t] of [['add-a-btn','A'],['add-b-btn','B'],['add-cone-btn','cone'],['add-marker-btn','marker'],['add-df-line-btn','df-node']])bind(id,()=>add(t));
-bind('clear-lines-btn',()=>{if(playing)return;checkpoint();state.paths=[];state.players=state.players.filter(p=>p.team!=='df-node');dfAutoEdit=false;commit()});
-bind('reset-btn',()=>{if(playing)return;if(!confirm('現在の配置・描画・シーンを初期化しますか？（自動保存も更新されます）'))return;checkpoint();state.players=defaults(state.view);dfAutoEdit=false;state.paths=[];state.scenes=[];sceneIndex=-1;commit()});
-$('view-select').addEventListener('change',e=>{const next=e.target.value;if(playing){e.target.value=state.view;return}if(!confirm('コートを切り替えると現在の配置・描画・シーンが初期化されます。続けますか？')){e.target.value=state.view;return}checkpoint();state.view=next;state.players=defaults(next);dfAutoEdit=false;state.paths=[];state.scenes=[];sceneIndex=-1;commit()});
-$('template-select').addEventListener('change',e=>template(e.target.value));
-bind('record-scene-btn',()=>{if(playing)return;checkpoint();const at=sceneIndex>=0?sceneIndex+1:state.scenes.length;state.scenes.splice(at,0,{players:clone(state.players),paths:clone(state.paths)});sceneIndex=at;commit();status(`シーン ${state.scenes.length} 記録済み`)});
-bind('clear-anim-btn',()=>{if(playing)return;if(!confirm('すべてのシーンを削除しますか？'))return;checkpoint();state.scenes=[];sceneIndex=-1;commit()});
-bind('overwrite-scene-btn',overwriteScene);bind('insert-scene-btn',insertScene);bind('delete-scene-btn',deleteScene);bind('branch-scene-btn',branchScene);bind('duplicate-scene-btn',duplicateScene);bind('move-scene-left-btn',()=>moveScene(-1));bind('move-scene-right-btn',()=>moveScene(1));
-bind('play-anim-btn',play);bind('stop-btn',stop);bind('prev-scene',()=>selectScene(-1));bind('next-scene',()=>selectScene(1));
-bind('modal-cancel',closeModal);bind('modal-save',saveName);$('name-input').addEventListener('keydown',e=>{if(e.key==='Enter')saveName();if(e.key==='Escape')closeModal()});
-bind('save-btn',exportJSON);bind('load-btn',()=>$('load-file').click());$('load-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const obj=JSON.parse(await file.text());if(!valid(obj))throw Error('データ形式が不正です');if(!confirm('現在の作戦を読み込んだデータで置き換えますか？'))return;stop();checkpoint();apply({view:obj.view,players:obj.players,paths:obj.paths,scenes:obj.scenes,nextId:obj.nextId});status('JSONを読み込みました')}catch(err){alert('読込エラー: '+err.message)}finally{e.target.value=''}});
-bind('fit-btn',()=>{const c=$('svg-container');c.scrollLeft=(c.scrollWidth-c.clientWidth)/2;c.scrollTop=(c.scrollHeight-c.clientHeight)/2;status('コート表示位置を調整しました')});bind('png-btn',exportPNG);bind('fullscreen-btn',()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()});
-window.addEventListener('resize',()=>view());window.addEventListener('beforeunload',e=>{if(active){e.preventDefault();e.returnValue=''}});window.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo()}});
-try{const saved=JSON.parse(localStorage.getItem(KEY));if(valid(saved))state={view:saved.view,players:saved.players,paths:saved.paths,scenes:saved.scenes,nextId:saved.nextId}}catch(e){status('保存データの読込に失敗')}
-setMode('move');render();window.__boardV2={getState:()=>clone(state),undo,redo,add,record:()=>$('record-scene-btn').click(),reset:()=>$('reset-btn').click(),loadScene,deleteScene,overwriteScene,insertScene,branchScene,duplicateScene,moveScene};
-})();
-</script>
-</body>
-</html>
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const svg = $('board'), layer = $('players-layer'), draw = $('draw-layer'), df = $('df-lines-layer'), container = $('svg-container');
+  const NS = 'http://www.w3.org/2000/svg';
+  const KEY = 'its_handball_board_v2';
+  const STYLE_KEY = 'its_hb_piece_style';
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  const VIEWBOX = {
+    'full-h': { str: '-25 -15 850 430', w: 850, h: 430 },
+    'full-v': { str: '-15 -25 430 850', w: 430, h: 850 },
+    'half':   { str: '-15 -25 430 440', w: 430, h: 440 }
+  };
+
+  const base = {
+    'full-h': [
+      { team: 'A', label: 'GK', x: 20,  y: 200 },
+      { team: 'A', label: 'LW', x: 130, y: 60  },
+      { team: 'A', label: 'LB', x: 150, y: 120 },
+      { team: 'A', label: 'CB', x: 150, y: 200 },
+      { team: 'A', label: 'RB', x: 150, y: 280 },
+      { team: 'A', label: 'RW', x: 130, y: 340 },
+      { team: 'A', label: 'PV', x: 130, y: 160 },
+      { team: 'B', label: 'GK', x: 780, y: 200 },
+      { team: 'B', label: 'RW', x: 670, y: 40  },
+      { team: 'B', label: 'RB', x: 650, y: 100 },
+      { team: 'B', label: 'CB', x: 650, y: 200 },
+      { team: 'B', label: 'LB', x: 650, y: 300 },
+      { team: 'B', label: 'LW', x: 670, y: 360 },
+      { team: 'B', label: 'PV', x: 670, y: 240 },
+      { team: 'ball', label: '●', x: 400, y: 200 }
+    ],
+    'full-v': [
+      { team: 'A', label: 'GK', x: 200, y: 780 },
+      { team: 'A', label: 'LW', x: 60,  y: 670 },
+      { team: 'A', label: 'LB', x: 120, y: 650 },
+      { team: 'A', label: 'CB', x: 200, y: 650 },
+      { team: 'A', label: 'RB', x: 280, y: 650 },
+      { team: 'A', label: 'RW', x: 340, y: 670 },
+      { team: 'A', label: 'PV', x: 200, y: 670 },
+      { team: 'B', label: 'GK', x: 200, y: 20  },
+      { team: 'B', label: 'RW', x: 40,  y: 130 },
+      { team: 'B', label: 'RB', x: 100, y: 150 },
+      { team: 'B', label: 'CB', x: 200, y: 150 },
+      { team: 'B', label: 'LB', x: 300, y: 150 },
+      { team: 'B', label: 'LW', x: 360, y: 130 },
+      { team: 'B', label: 'PV', x: 200, y: 130 },
+      { team: 'ball', label: '●', x: 200, y: 400 }
+    ],
+    'half': [
+      { team: 'A', label: 'GK', x: 200, y: 20  },
+      { team: 'A', label: 'LW', x: 70,  y: 110 },
+      { team: 'A', label: 'LB', x: 130, y: 130 },
+      { team: 'A', label: 'CB', x: 200, y: 140 },
+      { team: 'A', label: 'RB', x: 270, y: 130 },
+      { team: 'A', label: 'RW', x: 330, y: 110 },
+      { team: 'A', label: 'PV', x: 200, y: 110 },
+      { team: 'B', label: 'GK', x: 200, y: 380 },
+      { team: 'B', label: 'LW', x: 40,  y: 300 },
+      { team: 'B', label: 'LB', x: 120, y: 250 },
+      { team: 'B', label: 'CB', x: 200, y: 270 },
+      { team: 'B', label: 'RB', x: 280, y: 250 },
+      { team: 'B', label: 'RW', x: 360, y: 300 },
+      { team: 'B', label: 'PV', x: 200, y: 160 },
+      { team: 'ball', label: '●', x: 200, y: 240 }
+    ]
+  };
+
+  const defaults = view => base[view].map((p, i) => ({
+    ...p,
+    id: p.team === 'ball' ? 'ball' : p.team.toLowerCase() + (i + 1)
+  }));
+
+  let state = { view: 'full-h', players: defaults('full-h'), paths: [], scenes: [], nextId: 100 };
+  let mode = 'move';
+  let dfAutoEdit = false;
+  let history = [];
+  let future = [];
+  let active = null;
+  let playing = false;
+  let playToken = 0;
+  let sceneIndex = -1;
+  let editingId = null;
+
+  function status(text) {
+    $('status').textContent = text;
+  }
+
+  function snapshot() {
+    return clone(state);
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      status('自動保存済み');
+    } catch (e) {
+      status('保存不可：JSON保存を使用してください');
+    }
+  }
+
+  function checkpoint() {
+    history.push(snapshot());
+    if (history.length > 80) history.shift();
+    future = [];
+  }
+
+  function commit() {
+    persist();
+    render();
+  }
+
+  function apply(s) {
+    dfAutoEdit = false;
+    state = clone(s);
+    if (sceneIndex >= state.scenes.length) sceneIndex = state.scenes.length - 1;
+    persist();
+    render();
+  }
+
+  function undo() {
+    if (!history.length || playing) return;
+    future.push(snapshot());
+    apply(history.pop());
+    status('1つ前に戻しました');
+  }
+
+  function redo() {
+    if (!future.length || playing) return;
+    history.push(snapshot());
+    apply(future.pop());
+    status('やり直しました');
+  }
+
+  function validPlayer(p) {
+    return p &&
+      typeof p.id === 'string' &&
+      typeof p.team === 'string' &&
+      Number.isFinite(p.x) &&
+      Number.isFinite(p.y) &&
+      typeof p.label === 'string' &&
+      (p.groupId == null || typeof p.groupId === 'string') &&
+      (p.bindTo == null || typeof p.bindTo === 'string');
+  }
+
+  function validPath(p) {
+    return p &&
+      typeof p.d === 'string' &&
+      p.d.length < 100000 &&
+      ['red', 'blue'].includes(p.color) &&
+      (p.style == null || ['move', 'pass', 'shot'].includes(p.style));
+  }
+
+  function valid(s) {
+    return s &&
+      ['full-h', 'full-v', 'half'].includes(s.view) &&
+      Array.isArray(s.players) && s.players.length <= 500 && s.players.every(validPlayer) &&
+      Array.isArray(s.paths) && s.paths.length <= 2000 && s.paths.every(validPath) &&
+      Array.isArray(s.scenes) && s.scenes.length <= 200 &&
+      s.scenes.every(c =>
+        c &&
+        Array.isArray(c.players) && c.players.length <= 500 && c.players.every(validPlayer) &&
+        Array.isArray(c.paths) && c.paths.length <= 2000 && c.paths.every(validPath)
+      ) &&
+      Number.isInteger(s.nextId);
+  }
+
+  function updateView() {
+    const v = state.view;
+    $('view-select').value = v;
+    ['full-h', 'full-v', 'half'].forEach(k => {
+      $('court-' + k).style.display = k === v ? 'block' : 'none';
+    });
+    svg.setAttribute('viewBox', VIEWBOX[v].str);
+    const mobile = window.innerWidth <= 640;
+    if (mobile) {
+      svg.style.width = v === 'full-h' ? '850px' : v === 'full-v' ? 'min(100%, 430px)' : 'min(100%, 480px)';
+      svg.style.height = v === 'full-h' ? '430px' : v === 'full-v' ? 'min(100%, 780px)' : 'min(100%, 480px)';
+      container.classList.toggle('centered-mobile', v !== 'full-h');
+    } else {
+      svg.style.width = '100%';
+      svg.style.height = '100%';
+      container.classList.remove('centered-mobile');
+    }
+  }
+
+  function el(tag, attrs = {}, parent) {
+    const n = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  function pathAttrs(p) {
+    return {
+      d: p.d,
+      fill: 'none',
+      stroke: p.color === 'red' ? '#ef4444' : '#3b82f6',
+      'stroke-width': p.style === 'shot' ? 6 : 4,
+      'stroke-dasharray': p.style === 'pass' ? '9 7' : '',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'marker-end': `url(#arrow-${p.color})`,
+      opacity: '.88'
+    };
+  }
+
+  function renderPaths() {
+    draw.replaceChildren();
+    for (const p of state.paths) {
+      el('path', pathAttrs(p), draw);
+    }
+  }
+
+  function renderDfLines() {
+    df.replaceChildren();
+    const groups = {};
+    for (const p of state.players) {
+      if (p.team === 'df-node') (groups[p.groupId] ??= []).push(p);
+    }
+    for (const [gid, nodes] of Object.entries(groups)) {
+      if (nodes.length === 2) {
+        el('line', {
+          'data-group': gid,
+          x1: nodes[0].x, y1: nodes[0].y,
+          x2: nodes[1].x, y2: nodes[1].y,
+          stroke: '#3b82f6',
+          'stroke-opacity': '.42',
+          'stroke-width': 14,
+          'stroke-linecap': 'round',
+          'pointer-events': 'none'
+        }, df);
+      }
+    }
+  }
+
+  function renderPlayers() {
+    layer.replaceChildren();
+    const pieceStyle = $('piece-style').value;
+    const ordered = [
+      ...state.players.filter(p => p.team === 'df-node'),
+      ...state.players.filter(p => p.team !== 'df-node')
+    ];
+
+    for (const p of ordered) {
+      const g = el('g', {
+        'data-id': p.id,
+        transform: `translate(${p.x} ${p.y})`,
+        class: 'piece-group',
+        style: p.team === 'df-node'
+          ? (dfAutoEdit && !p.bindTo ? 'cursor:grab' : 'pointer-events:none;opacity:.7')
+          : 'cursor:grab'
+      }, layer);
+
+      if (p.team === 'df-node') {
+        el('circle', { r: dfAutoEdit && !p.bindTo ? 25 : 15, fill: 'transparent' }, g);
+        if (!p.bindTo) {
+          el('circle', { r: 7, fill: '#3b82f6', stroke: 'white', 'stroke-width': 2 }, g);
+        }
+      } else if (p.team === 'cone') {
+        el('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all' }, g);
+        el('path', { d: 'M -11 10 L 0 -14 L 11 10 Z', fill: 'url(#coneGrad)', stroke: 'white', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }, g);
+      } else if (p.team === 'marker') {
+        el('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all' }, g);
+        el('circle', { r: 12, fill: 'url(#markerGrad)', stroke: 'white', 'stroke-width': 1.8 }, g);
+      } else {
+        el('circle', { r: 25, fill: 'transparent', 'pointer-events': 'all' }, g);
+        const isBall = p.team === 'ball';
+        const isPerson = !isBall && pieceStyle === 'person';
+        const fill = isBall ? '#facc15' : p.team === 'A' ? '#ef4444' : '#3b82f6';
+
+        if (isPerson) {
+          el('circle', { cx: 0, cy: -13, r: 7, fill, stroke: 'white', 'stroke-width': 1.6 }, g);
+          el('path', {
+            d: 'M -9 -3 Q 0 -7 9 -3 L 12 11 L 6 12 L 4 6 L 4 19 L -3 19 L -4 6 L -6 12 L -12 11 Z',
+            fill, stroke: 'white', 'stroke-width': 1.4, 'stroke-linejoin': 'round'
+          }, g);
+          el('rect', { x: -14, y: -27, width: 28, height: 11, rx: 3, fill: '#111827', opacity: '.85' }, g);
+        } else {
+          el('circle', { r: isBall ? 11 : 16, fill, stroke: 'white', 'stroke-width': 2 }, g);
+        }
+
+        const t = el('text', {
+          x: 0,
+          y: isPerson ? -18.5 : 4,
+          'text-anchor': 'middle',
+          fill: isPerson ? 'white' : isBall ? '#111827' : 'white',
+          'font-size': p.label.length > 3 ? 8 : isPerson ? 8.5 : 12,
+          'font-weight': 'bold',
+          'pointer-events': 'none'
+        }, g);
+        t.textContent = p.label;
+      }
+    }
+  }
+
+  function render() {
+    updateView();
+    renderPaths();
+    renderDfLines();
+    renderPlayers();
+    renderSceneList();
+    $('scene-count').textContent = state.scenes.length;
+    $('undo-btn').disabled = !history.length || playing;
+    $('redo-btn').disabled = !future.length || playing;
+    $('undo-line-btn').disabled = !state.paths.length || playing;
+  }
+
+  // ドラッグ中・アニメーション中の軽量更新
+  function updatePositionsFast() {
+    const byId = new Map(state.players.map(p => [p.id, p]));
+    for (const p of state.players) {
+      if (p.team === 'df-node' && p.bindTo) {
+        const host = byId.get(p.bindTo);
+        if (host) { p.x = host.x; p.y = host.y; }
+      }
+    }
+    for (const g of layer.children) {
+      const p = byId.get(g.dataset.id);
+      if (p) g.setAttribute('transform', `translate(${p.x} ${p.y})`);
+    }
+    const groups = {};
+    for (const p of state.players) {
+      if (p.team === 'df-node') (groups[p.groupId] ??= []).push(p);
+    }
+    for (const line of df.children) {
+      const nodes = groups[line.dataset.group];
+      if (nodes && nodes.length === 2) {
+        line.setAttribute('x1', nodes[0].x);
+        line.setAttribute('y1', nodes[0].y);
+        line.setAttribute('x2', nodes[1].x);
+        line.setAttribute('y2', nodes[1].y);
+      }
+    }
+  }
+
+  function pos(e) {
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const m = svg.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const q = pt.matrixTransform(m.inverse());
+    return { x: q.x, y: q.y };
+  }
+
+  function bounds(p) {
+    const [w, h] = state.view === 'full-h' ? [800, 400] : state.view === 'full-v' ? [400, 800] : [400, 400];
+    return {
+      x: Math.max(-22, Math.min(w + 22, p.x)),
+      y: Math.max(-22, Math.min(h + 22, p.y))
+    };
+  }
+
+  function setMode(m) {
+    if (dfAutoEdit && m !== 'move') {
+      dfAutoEdit = false;
+      status('DFラインの接続を中断しました');
+    }
+    mode = m;
+    ['move', 'draw-red', 'draw-blue'].forEach(x => $('mode-' + x).classList.toggle('active', x === m));
+    svg.style.cursor = m === 'move' ? 'default' : 'crosshair';
+    svg.classList.toggle('drawing-mode', m !== 'move');
+    status(m === 'move'
+      ? (dfAutoEdit ? 'DFライン接続中：青い端点を選手に重ねてください' : '駒の移動モード（タップで編集・削除）')
+      : '描画モード：コート上をなぞって線を描けます');
+  }
+
+  function findSnapTarget(node) {
+    const partner = state.players.find(n => n.team === 'df-node' && n.groupId === node.groupId && n.id !== node.id);
+    const blockedId = partner?.bindTo || null;
+    return state.players
+      .filter(x => (x.team === 'A' || x.team === 'B') && x.id !== blockedId)
+      .map(x => ({ p: x, d: Math.hypot(x.x - node.x, x.y - node.y) }))
+      .sort((a, b) => a.d - b.d)[0];
+  }
+
+  svg.addEventListener('pointerdown', e => {
+    if (playing || e.button !== 0) return;
+    const target = e.target.closest?.('.piece-group');
+    const p = target && state.players.find(x => x.id === target.dataset.id);
+
+    if (mode === 'move') {
+      if (!p || (p.team === 'df-node' && (!dfAutoEdit || !!p.bindTo))) return;
+    } else {
+      if (target) return;
+    }
+
+    checkpoint();
+    const at = pos(e);
+    active
