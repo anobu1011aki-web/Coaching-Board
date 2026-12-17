@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>ITS Handball 作戦ボード v2.7</title>
+  <title>ITS Handball 作戦ボード v2.8</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -18,7 +18,7 @@
       overflow: hidden;
       background: #f3f4f6;
       color: #1f2937;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Segoe UI", Roboto, sans-serif;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -34,7 +34,7 @@
       outline: 2px solid #2563eb;
       outline-offset: 2px;
     }
-    button:disabled {
+    button:disabled, select:disabled {
       opacity: 0.45;
       cursor: not-allowed;
     }
@@ -231,7 +231,7 @@
       margin-right: 4px;
     }
 
-    /* Main Board Area */
+    /* Main Board Area（margin:auto で小さい時は中央・大きい時は上端/左端が切れずにスクロール可能） */
     #svg-container {
       flex: 1 1 auto;
       position: relative;
@@ -239,18 +239,21 @@
       background: #2b3e50;
       overflow: auto;
       display: flex;
-      align-items: center;
-      justify-content: center;
+      align-items: flex-start;
+      justify-content: flex-start;
       touch-action: pan-x pan-y;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
     }
     #board {
+      margin: auto;
       width: 100%;
       height: 100%;
       max-height: 100%;
       display: block;
       filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.28));
       touch-action: pan-x pan-y;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
     }
     #board.drawing-mode {
       touch-action: none;
@@ -284,7 +287,7 @@
       border-radius: 12px;
       box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
       padding: 16px;
-      width: 290px;
+      width: 296px;
       max-width: 92%;
     }
     .modal-title {
@@ -398,14 +401,6 @@
       #tools-panel button, #tools-panel select {
         min-height: 42px;
         font-size: 13px;
-      }
-      #svg-container {
-        justify-content: flex-start;
-        align-items: center;
-        overscroll-behavior: contain;
-      }
-      #svg-container.centered-mobile {
-        justify-content: center;
       }
       #board {
         flex: none;
@@ -680,6 +675,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const KEY = 'its_handball_board_v2';
   const STYLE_KEY = 'its_hb_piece_style';
+  const SVG_FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif';
   const clone = o => JSON.parse(JSON.stringify(o));
 
   const VIEWBOX = {
@@ -689,6 +685,7 @@
   };
 
   // 全コート共通で「A(赤)＝攻撃」「B(青)＝守備」に統一
+  // ハーフコートの守備側(青)は左から 1〜6 で番号付け
   const base = {
     'full-h': [
       { team: 'A', label: 'GK', x: 20,  y: 200 },
@@ -733,12 +730,12 @@
       { team: 'A', label: 'RW', x: 360, y: 235 },
       { team: 'A', label: 'PV', x: 200, y: 162 },
       { team: 'B', label: 'GK', x: 200, y: 22  },
-      { team: 'B', label: 'LW', x: 75,  y: 85  },
-      { team: 'B', label: 'LB', x: 125, y: 128 },
-      { team: 'B', label: 'CB', x: 175, y: 142 },
-      { team: 'B', label: 'RB', x: 225, y: 142 },
-      { team: 'B', label: 'RW', x: 275, y: 128 },
-      { team: 'B', label: 'PV', x: 325, y: 85  },
+      { team: 'B', label: '1',  x: 75,  y: 85  },
+      { team: 'B', label: '2',  x: 125, y: 128 },
+      { team: 'B', label: '3',  x: 175, y: 142 },
+      { team: 'B', label: '4',  x: 225, y: 142 },
+      { team: 'B', label: '5',  x: 275, y: 128 },
+      { team: 'B', label: '6',  x: 325, y: 85  },
       { team: 'ball', label: '●', x: 200, y: 245 }
     ]
   };
@@ -751,7 +748,6 @@
   let state = { view: 'full-h', players: defaults('full-h'), paths: [], scenes: [], nextId: 100 };
   let mode = 'move';
   let lineStyle = 'move';
-  let dfAutoEdit = false;
   let history = [];
   let future = [];
   let active = null;
@@ -762,6 +758,14 @@
 
   function status(text) {
     $('status').textContent = text;
+  }
+
+  function closeTools() {
+    const panel = $('tools-panel');
+    if (!panel.hidden) {
+      panel.hidden = true;
+      $('tools-toggle').setAttribute('aria-expanded', 'false');
+    }
   }
 
   function snapshot() {
@@ -789,7 +793,6 @@
   }
 
   function apply(s) {
-    dfAutoEdit = false;
     state = clone(s);
     if (sceneIndex >= state.scenes.length) sceneIndex = state.scenes.length - 1;
     persist();
@@ -854,11 +857,9 @@
     if (mobile) {
       svg.style.width = v === 'full-h' ? '850px' : v === 'full-v' ? 'min(100%, 430px)' : 'min(100%, 480px)';
       svg.style.height = v === 'full-h' ? '430px' : v === 'full-v' ? 'min(100%, 780px)' : 'min(100%, 480px)';
-      container.classList.toggle('centered-mobile', v !== 'full-h');
     } else {
       svg.style.width = '100%';
       svg.style.height = '100%';
-      container.classList.remove('centered-mobile');
     }
   }
 
@@ -889,7 +890,6 @@
     state.paths.forEach((p, idx) => {
       el('path', { ...pathAttrs(p), 'pointer-events': 'none' }, draw);
       if (isErase) {
-        // タップで1本だけ消しやすい太めの透明ヒットエリア
         el('path', {
           d: p.d,
           fill: 'none',
@@ -933,28 +933,30 @@
   function renderPlayers() {
     layer.replaceChildren();
     const pieceStyle = $('piece-style').value;
-    // 描画順：DFノード → コーン・マーカー → 選手 → ボール（常に最前面）
+    // 描画順：接続済みDFノード → コーン・マーカー → 選手 → ボール（最前面）→ 未接続DFノード（掴みやすいよう最前面）
     const ordered = [
-      ...state.players.filter(p => p.team === 'df-node'),
+      ...state.players.filter(p => p.team === 'df-node' && !!p.bindTo),
       ...state.players.filter(p => p.team === 'cone' || p.team === 'marker'),
       ...state.players.filter(p => p.team === 'A' || p.team === 'B'),
-      ...state.players.filter(p => p.team === 'ball')
+      ...state.players.filter(p => p.team === 'ball'),
+      ...state.players.filter(p => p.team === 'df-node' && !p.bindTo)
     ];
 
     for (const p of ordered) {
+      const unboundNode = p.team === 'df-node' && !p.bindTo;
       const g = el('g', {
         'data-id': p.id,
         transform: `translate(${p.x} ${p.y})`,
         class: 'piece-group',
         style: p.team === 'df-node'
-          ? (dfAutoEdit && !p.bindTo ? 'cursor:grab' : 'pointer-events:none;opacity:.7')
+          ? (unboundNode ? 'cursor:grab' : 'pointer-events:none;opacity:.7')
           : 'cursor:grab'
       }, layer);
 
       if (p.team === 'df-node') {
-        el('circle', { r: dfAutoEdit && !p.bindTo ? 25 : 15, fill: 'transparent' }, g);
-        if (!p.bindTo) {
-          el('circle', { r: 7, fill: '#3b82f6', stroke: 'white', 'stroke-width': 2 }, g);
+        el('circle', { r: unboundNode ? 25 : 15, fill: 'transparent', 'pointer-events': unboundNode ? 'all' : 'none' }, g);
+        if (unboundNode) {
+          el('circle', { r: 8, fill: '#2563eb', stroke: 'white', 'stroke-width': 2.2 }, g);
         }
       } else if (p.team === 'cone') {
         el('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all' }, g);
@@ -963,7 +965,6 @@
         el('circle', { r: 22, fill: 'transparent', 'pointer-events': 'all' }, g);
         el('circle', { r: 12, fill: 'url(#markerGrad)', stroke: 'white', 'stroke-width': 1.8 }, g);
       } else if (p.team === 'ball') {
-        // オレンジコート・青エリア・選手の上でも目立つ白＋黒枠のハンドボール
         el('circle', { r: 24, fill: 'transparent', 'pointer-events': 'all' }, g);
         el('circle', { r: 11.5, fill: 'url(#ballGrad)', stroke: '#0f172a', 'stroke-width': 2.2 }, g);
         el('path', {
@@ -992,6 +993,7 @@
           y: isPerson ? -18.5 : 4,
           'text-anchor': 'middle',
           fill: 'white',
+          'font-family': SVG_FONT,
           'font-size': p.label.length > 3 ? 8 : isPerson ? 8.5 : 12,
           'font-weight': 'bold',
           'pointer-events': 'none'
@@ -1001,6 +1003,20 @@
     }
   }
 
+  function updateControlLocks() {
+    $('view-select').disabled = playing;
+    $('record-scene-btn').disabled = playing;
+    for (const id of ['mode-move', 'mode-draw-red', 'mode-draw-blue', 'mode-erase']) {
+      $(id).disabled = playing;
+    }
+    $('undo-btn').disabled = !history.length || playing;
+    $('redo-btn').disabled = !future.length || playing;
+    const noPaths = !state.paths.length || playing;
+    $('undo-line-btn').disabled = noPaths;
+    $('quick-undo-line-btn').disabled = noPaths;
+    $('template-select').disabled = playing;
+  }
+
   function render() {
     updateView();
     renderPaths();
@@ -1008,11 +1024,7 @@
     renderPlayers();
     renderSceneList();
     $('scene-count').textContent = state.scenes.length;
-    $('undo-btn').disabled = !history.length || playing;
-    $('redo-btn').disabled = !future.length || playing;
-    const noPaths = !state.paths.length || playing;
-    $('undo-line-btn').disabled = noPaths;
-    $('quick-undo-line-btn').disabled = noPaths;
+    updateControlLocks();
   }
 
   // ドラッグ中・アニメーション中の軽量更新
@@ -1043,21 +1055,37 @@
     }
   }
 
-  function pos(e) {
+  function clientToSvg(cx, cy) {
     const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
+    pt.x = cx;
+    pt.y = cy;
     const m = svg.getScreenCTM();
     if (!m) return { x: 0, y: 0 };
     const q = pt.matrixTransform(m.inverse());
     return { x: q.x, y: q.y };
   }
 
-  function bounds(p) {
+  function pos(e) {
+    return clientToSvg(e.clientX, e.clientY);
+  }
+
+  function bounds(p, margin = 22) {
     const [w, h] = state.view === 'full-h' ? [800, 400] : state.view === 'full-v' ? [400, 800] : [400, 400];
     return {
-      x: Math.max(-22, Math.min(w + 22, p.x)),
-      y: Math.max(-22, Math.min(h + 22, p.y))
+      x: Math.max(-margin, Math.min(w + margin, p.x)),
+      y: Math.max(-margin, Math.min(h + margin, p.y))
+    };
+  }
+
+  // いま見えているコート領域の中央座標を返す（スマホで横スクロール中でも画面内に出現）
+  function getVisibleCenter() {
+    const [w, h] = state.view === 'full-h' ? [800, 400] : state.view === 'full-v' ? [400, 800] : [400, 400];
+    const rect = container.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: w / 2, y: h / 2 };
+    const p = clientToSvg(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      x: Math.max(40, Math.min(w - 40, p.x)),
+      y: Math.max(40, Math.min(h - 40, p.y))
     };
   }
 
@@ -1069,11 +1097,12 @@
     });
   }
 
+  function hasUnboundDfNode() {
+    return state.players.some(p => p.team === 'df-node' && !p.bindTo);
+  }
+
   function setMode(m) {
-    if (dfAutoEdit && m !== 'move') {
-      dfAutoEdit = false;
-      status('DFラインの接続を中断しました');
-    }
+    if (playing) return;
     mode = m;
     const isDraw = m === 'draw-red' || m === 'draw-blue';
     const isErase = m === 'erase';
@@ -1093,7 +1122,9 @@
     renderDfLines();
 
     if (m === 'move') {
-      status(dfAutoEdit ? 'DFライン接続中：青い端点を選手に重ねてください' : '移動モード（駒をタップで編集・削除）');
+      status(hasUnboundDfNode()
+        ? '青い点を選手に重ねるとDFラインが接続されます'
+        : '移動モード（駒をタップで編集・削除）');
     } else if (isErase) {
       status('線消しモード：消したい線やDFラインをタップしてください');
     } else {
@@ -1111,9 +1142,13 @@
   }
 
   svg.addEventListener('pointerdown', e => {
-    if (playing || e.button !== 0) return;
+    // 再生中・マルチタッチ(2本目の指)・左クリック以外を無視
+    if (playing || active || e.button !== 0) return;
 
-    // 消しゴムモード：タップした線またはDFラインを1本削除
+    // コートを触ったらツールパネルを自動で閉じる
+    closeTools();
+
+    // 線消しモード：タップした線またはDFラインを1本削除
     if (mode === 'erase') {
       const hit = e.target.closest?.('.erase-hit');
       if (!hit) return;
@@ -1139,7 +1174,8 @@
     if (mode === 'move') {
       const target = e.target.closest?.('.piece-group');
       const p = target && state.players.find(x => x.id === target.dataset.id);
-      if (!p || (p.team === 'df-node' && (!dfAutoEdit || !!p.bindTo))) return;
+      // 未接続のDFノードはいつでも掴める。接続済みDFノードは選手に追従するので直接は掴まない
+      if (!p || (p.team === 'df-node' && !!p.bindTo)) return;
 
       checkpoint();
       const at = pos(e);
@@ -1245,7 +1281,6 @@
         }
         const pair = state.players.filter(n => n.team === 'df-node' && n.groupId === a.player.groupId);
         if (pair.length === 2 && pair.every(n => !!n.bindTo)) {
-          dfAutoEdit = false;
           status('DFライン接続完了（選手の移動に自動で追従します）');
         }
       }
@@ -1269,19 +1304,20 @@
   function add(team) {
     if (playing) return;
     checkpoint();
-    const [x, y] = state.view === 'full-h' ? [400, 200] : state.view === 'full-v' ? [200, 400] : [200, 200];
+    closeTools();
+    const { x, y } = getVisibleCenter();
     const id = state.nextId++;
     if (team === 'df-node') {
-      dfAutoEdit = true;
       setMode('move');
-      $('tools-panel').hidden = true;
-      $('tools-toggle').setAttribute('aria-expanded', 'false');
       const groupId = 'df_' + id;
       state.players.push(
-        { id: groupId + '_1', team, groupId, label: '', x: x - 50, y },
-        { id: groupId + '_2', team, groupId, label: '', x: x + 50, y }
+        { id: groupId + '_1', team, groupId, label: '', x: x - 45, y },
+        { id: groupId + '_2', team, groupId, label: '', x: x + 45, y }
       );
+      commit();
+      status('青い点を選手に重ねるとDFラインが接続されます');
     } else {
+      setMode('move');
       state.players.push({
         id: 'new_' + id,
         team,
@@ -1289,8 +1325,9 @@
         x,
         y
       });
+      commit();
+      status('画面中央に追加しました');
     }
-    commit();
   }
 
   // Modal（名前変更・ワンタップポジション・DFライン解除・個別削除）
@@ -1360,7 +1397,7 @@
     closeModal();
   }
 
-  // アニメーション再生（移動中は元の矢印を表示→到着後に次の矢印を表示して一拍置く）
+  // アニメーション再生
   function setPlayButton(isPlaying) {
     const btn = $('play-anim-btn');
     btn.textContent = isPlaying ? '■ 停止' : '▶ 再生';
@@ -1372,8 +1409,13 @@
     playToken++;
     playing = false;
     setPlayButton(false);
+    // 途中停止時に中途半端な位置にならないよう、直近完了コマの配置に整列
+    if (sceneIndex >= 0 && sceneIndex < state.scenes.length) {
+      state.players = clone(state.scenes[sceneIndex].players);
+      state.paths = clone(state.scenes[sceneIndex].paths);
+    }
     render();
-    status('再生を停止しました');
+    status(`シーン ${sceneIndex + 1} で停止しました`);
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1388,12 +1430,12 @@
       return;
     }
 
+    closeTools();
     checkpoint();
     playing = true;
     setPlayButton(true);
+    updateControlLocks();
     status('アニメーション再生中…');
-    $('undo-btn').disabled = true;
-    $('redo-btn').disabled = true;
 
     const token = ++playToken;
     const scenes = clone(state.scenes);
@@ -1469,6 +1511,7 @@
       b.className = 'scene-chip' + (sceneIndex === i ? ' selected' : '');
       b.textContent = `${i + 1} コマ目`;
       b.setAttribute('aria-pressed', String(sceneIndex === i));
+      b.disabled = playing;
       b.addEventListener('click', () => loadScene(i));
       list.appendChild(b);
     });
@@ -1477,7 +1520,6 @@
     const validIdx = sceneIndex >= 0 && sceneIndex < total;
     $('scene-selection').textContent = validIdx ? `選択中：${sceneIndex + 1} / ${total}` : 'シーン未選択';
 
-    // メイン画面の手動コマ送りナビ
     $('scene-quick-nav').hidden = total === 0;
     $('quick-scene-label').textContent = validIdx ? `${sceneIndex + 1}/${total}` : `-/${total}`;
     $('quick-prev-scene').disabled = playing || total === 0;
@@ -1498,7 +1540,6 @@
     sceneIndex = i;
     state.players = clone(state.scenes[i].players);
     state.paths = clone(state.scenes[i].paths);
-    dfAutoEdit = false;
     commit();
     status(`シーン ${i + 1} / ${state.scenes.length} を表示中`);
   }
@@ -1574,7 +1615,13 @@
     status('シーンの順番を変更しました');
   }
 
-  // ファイル出力
+  // ファイル出力（日時付きファイル名）
+  function timestamp() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  }
+
   function download(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1587,8 +1634,9 @@
   function exportJSON() {
     download(
       new Blob([JSON.stringify({ format: 'ITS-HB-V2', ...state }, null, 2)], { type: 'application/json' }),
-      'handball-tactics-v2.json'
+      `ITS-tactics-${timestamp()}.json`
     );
+    status('JSONファイルを保存しました');
   }
 
   function exportPNG() {
@@ -1599,6 +1647,7 @@
     copy.removeAttribute('class');
     copy.querySelectorAll('.erase-hit[data-path-index]').forEach(n => n.remove());
     copy.setAttribute('xmlns', NS);
+    copy.setAttribute('font-family', SVG_FONT);
     copy.setAttribute('width', vb.w * scale);
     copy.setAttribute('height', vb.h * scale);
     const xml = new XMLSerializer().serializeToString(copy);
@@ -1613,8 +1662,12 @@
       ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       c.toBlob(b => {
-        if (b) download(b, 'handball-tactics-v2.png');
-        else alert('PNG出力に失敗しました');
+        if (b) {
+          download(b, `ITS-tactics-${timestamp()}.png`);
+          status('PNG画像を保存しました');
+        } else {
+          alert('PNG出力に失敗しました');
+        }
       }, 'image/png');
       URL.revokeObjectURL(url);
     };
@@ -1679,6 +1732,7 @@
 
     commit();
     $('template-select').value = '';
+    closeTools();
   }
 
   function undoLastLine() {
@@ -1736,7 +1790,6 @@
     checkpoint();
     state.paths = [];
     state.players = state.players.filter(p => p.team !== 'df-node');
-    dfAutoEdit = false;
     commit();
     status('線とDFラインをすべて消去しました');
   });
@@ -1746,11 +1799,11 @@
     if (!confirm('現在の配置・描画・シーンを初期化しますか？（自動保存も更新されます）')) return;
     checkpoint();
     state.players = defaults(state.view);
-    dfAutoEdit = false;
     state.paths = [];
     state.scenes = [];
     sceneIndex = -1;
     commit();
+    closeTools();
     status('初期配置に戻しました');
   });
 
@@ -1764,16 +1817,15 @@
     checkpoint();
     state.view = next;
     state.players = defaults(next);
-    dfAutoEdit = false;
     state.paths = [];
     state.scenes = [];
     sceneIndex = -1;
     commit();
+    closeTools();
   });
 
   $('template-select').addEventListener('change', e => template(e.target.value));
 
-  // メインの記録ボタンは常に末尾に追加（途中挿入はツール内の「この次に追加」を使用）
   bind('record-scene-btn', () => {
     if (playing) return;
     checkpoint();
@@ -1833,6 +1885,7 @@
       checkpoint();
       sceneIndex = -1;
       apply({ view: obj.view, players: obj.players, paths: obj.paths, scenes: obj.scenes, nextId: obj.nextId });
+      closeTools();
       status('JSONを読み込みました');
     } catch (err) {
       alert('読込エラー: ' + err.message);
@@ -1844,6 +1897,7 @@
   bind('fit-btn', () => {
     container.scrollLeft = (container.scrollWidth - container.clientWidth) / 2;
     container.scrollTop = (container.scrollHeight - container.clientHeight) / 2;
+    closeTools();
     status('コート表示位置を中央に調整しました');
   });
 
